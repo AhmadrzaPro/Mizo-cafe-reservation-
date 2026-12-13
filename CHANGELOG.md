@@ -31,6 +31,12 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - `docs/` with configuration, deployment, payments, architecture and testing guides, and `docs/openapi.yaml`, an OpenAPI 3.1 reference of every API route. A test fails when the routes and the reference disagree.
 - `wrangler.toml` and `.env.example`.
 
+### Added: the café's entrance and walking through it
+
+- The booking page opens with a short film: the café's street at dusk, the café's name on a neon sign over the door, the doors opening, the camera flying in and up as the front walls sink into the floor plan. «رد شدن» or Escape skips it; it plays once per visit and never with reduced motion.
+- «گشت در کافه» walks through the café in first person, under pendant lamps and fairy lights, with WASD or the arrow keys, dragging to look, or a joystick on touch screens. Tapping a table walks up to it and opens the booking panel; «نقشه‌ی کافه» or Escape goes back to the floor plan.
+- The floor plan gains a menu board and fairy lights on its walls.
+
 ### Changed: the booking page is the café's 3D floor
 
 - A café's page is an isometric 3D view of its floor. Customers choose the day, time and party on top, see free tables in green, booked ones in amber and unsuitable ones dimmed, filter by hall, VIP or terrace, open a table's schedule, features and alternatives, and book it in the side panel (a bottom sheet on phones). The table is held while they fill in the form, and a deposit is paid from the same panel.

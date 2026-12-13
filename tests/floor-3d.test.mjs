@@ -3,11 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DOOR_HALF,
+  WALKER_R,
   clampPos,
   exportLayout,
   fits,
   nextName,
   overlaps,
+  walkObstacles,
+  walkTo,
   zoneOf,
 } from "../web/src/floor3d/model.js";
 import { normalizeLayout, starterLayout, TABLE_TYPES } from "../worker/src/map.js";
@@ -108,4 +112,33 @@ test("three.js is only in the floor bundle, which the page loads by itself only 
   assert.match(assets["/floor3d.js"].body, /WebGLRenderer/);
   assert.match(page, /<meta name="floor3d-src" content="\/floor3d\.js\?v=[0-9a-f]{12}">/);
   assert.doesNotMatch(page, /<script[^>]+floor3d/);
+});
+
+test("a walker stays in the hall and terrace, goes out only by the door, and walks round tables", () => {
+  const layout = { room, items: [table("a", "round4", 0, 0)] },
+    front = room.d / 2;
+  // Walls: the room's sides and back, and the terrace's far edge.
+  assert.deepEqual(walkTo(layout, 99, -99), { x: 12 - WALKER_R - 0.1, z: -8 + WALKER_R + 0.1 });
+  assert.ok(walkTo(layout, 0, 99).z <= front + room.terrace - 0.4 - WALKER_R + 1e-9);
+  // The façade blocks the way out beside the door, not through it.
+  assert.ok(walkTo(layout, 6, front - 0.1).z < front - WALKER_R, "kept in from the façade");
+  assert.ok(walkTo(layout, 6, front + 0.1).z > front + WALKER_R, "kept out on the terrace");
+  assert.equal(walkTo(layout, 0, front).z, front, "the door is open");
+  assert.ok(Math.abs(walkTo(layout, DOOR_HALF + 0.1, front).x) <= DOOR_HALF - WALKER_R + 1e-9);
+  // A table is walked round, never through.
+  const p = walkTo(layout, 0.2, 0.1),
+    r = walkObstacles(layout)[0].r;
+  assert.ok(Math.hypot(p.x, p.z) >= r + WALKER_R - 1e-9);
+  // Without a terrace, the door leads nowhere: the walker stays inside.
+  const closed = { room: { ...room, terrace: 0 }, items: [] };
+  assert.ok(walkTo(closed, 0, 99).z <= front - WALKER_R);
+});
+
+test("a bar blocks its whole length, turned with it", () => {
+  const bar = { kind: "decor", type: "bar", x: 0, z: 0, rot: 0 },
+    layout = { room, items: [bar] };
+  assert.ok(Math.abs(walkTo(layout, 2.5, 0).z) > 0.5, "along the bar's length");
+  bar.rot = 90;
+  assert.ok(Math.abs(walkTo(layout, 0, 2.5).x) > 0.5, "turned a quarter");
+  assert.equal(walkTo(layout, 2.5, 0).z, 0, "free beside a turned bar");
 });

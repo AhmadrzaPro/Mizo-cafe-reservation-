@@ -1,0 +1,696 @@
+// What surrounds the floor in the entrance and walk views (engine.js): a street at dusk, the café's
+// façade with its neon sign and doors, the ceiling and its pendant lamps, and the light that changes
+// from the booking view's daylight to the evening inside. The booking view itself stays the plain,
+// readable dollhouse: everything here that would hide a table is shown only when the camera is in
+// the room or on the street.
+import * as THREE from "three";
+import { DOOR_HALF } from "./model.js";
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/** A soft round spot, for halos, dust and steam. */
+function glowTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")),
+    grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.25, "rgba(255,255,255,0.55)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Draws on a canvas and returns it as a texture; `draw` may run again later (once the font loads).
+ * @param {number} w @param {number} h @param {(g: CanvasRenderingContext2D, w: number, h: number) => void} draw
+ */
+function canvasTexture(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")),
+    t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const redraw = () => {
+    g.clearRect(0, 0, w, h);
+    draw(g, w, h);
+    t.needsUpdate = true;
+  };
+  redraw();
+  return { texture: t, redraw };
+}
+const FONT = '"Vazirmatn", Tahoma, sans-serif';
+/** Runs `then` once the page's Persian font can draw on a canvas. */
+function whenFont(then) {
+  const fonts = /** @type {any} */ (document).fonts;
+  if (fonts?.load) fonts.load(`800 64px ${FONT}`).then(then, () => {});
+}
+
+/** @param {CanvasRenderingContext2D} g @param {string} name */
+function drawSign(g, w, h, name) {
+  g.fillStyle = "#1a120d";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#6b4426";
+  g.lineWidth = 10;
+  g.strokeRect(8, 8, w - 16, h - 16);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.direction = "rtl";
+  let size = 132;
+  g.font = `800 ${size}px ${FONT}`;
+  while (g.measureText(name).width > w - 300 && size > 50) {
+    size -= 6;
+    g.font = `800 ${size}px ${FONT}`;
+  }
+  const tw = g.measureText(name).width,
+    cx = w / 2 + 60;
+  // Neon: the glow drawn wide and soft, then the tube bright and thin.
+  g.shadowColor = "#ff9a3c";
+  for (const blur of [48, 26, 10]) {
+    g.shadowBlur = blur;
+    g.fillStyle = "#ffd9a8";
+    g.fillText(name, cx, h / 2 + 8);
+  }
+  g.shadowBlur = 0;
+  g.fillStyle = "#fff6e8";
+  g.fillText(name, cx, h / 2 + 8);
+  // A steaming cup beside the name.
+  const x = cx - tw / 2 - 110,
+    y = h / 2 + 26;
+  g.shadowColor = "#ff9a3c";
+  g.shadowBlur = 22;
+  g.strokeStyle = "#ffe2bd";
+  g.lineWidth = 9;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(x - 46, y - 34);
+  g.lineTo(x - 38, y + 26);
+  g.quadraticCurveTo(x, y + 44, x + 38, y + 26);
+  g.lineTo(x + 46, y - 34);
+  g.closePath();
+  g.stroke();
+  g.beginPath();
+  g.arc(x + 56, y - 6, 18, -Math.PI / 2, Math.PI / 2);
+  g.stroke();
+  for (const dx of [-18, 4, 26]) {
+    g.beginPath();
+    g.moveTo(x + dx - 6, y - 50);
+    g.bezierCurveTo(x + dx + 10, y - 66, x + dx - 16, y - 82, x + dx, y - 98);
+    g.stroke();
+  }
+}
+
+/** @param {CanvasRenderingContext2D} g */
+function drawMenu(g, w, h) {
+  g.fillStyle = "#22302a";
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(255,255,255,0.04)";
+  for (let i = 0; i < 140; i++) g.fillRect(Math.random() * w, Math.random() * h, 40, 2);
+  g.textAlign = "center";
+  g.direction = "rtl";
+  g.fillStyle = "#f4ead8";
+  g.font = `800 64px ${FONT}`;
+  g.fillText("منوی امروز", w / 2, 92);
+  g.strokeStyle = "#e7b97a";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(w / 2 - 150, 118);
+  g.lineTo(w / 2 + 150, 118);
+  g.stroke();
+  g.font = `500 40px ${FONT}`;
+  const items = ["اسپرسو", "لاته", "کاپوچینو", "موکا", "دمنوش", "کیک روز"];
+  items.forEach((it, i) => {
+    const col = i % 2,
+      row = Math.floor(i / 2);
+    g.fillStyle = i % 3 === 0 ? "#f6c98b" : "#f4ead8";
+    g.fillText(it, col ? w * 0.3 : w * 0.7, 200 + row * 72);
+  });
+  g.fillStyle = "#e7b97a";
+  g.font = `400 30px ${FONT}`;
+  g.fillText("☕ ☕ ☕", w / 2, h - 40);
+}
+
+/** Lit and dark windows of the buildings next door. @param {CanvasRenderingContext2D} g */
+function drawBlock(g, w, h) {
+  g.fillStyle = "#3b3440";
+  g.fillRect(0, 0, w, h);
+  const cols = 6,
+    rows = 5,
+    cw = w / cols,
+    rh = h / rows;
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const lit = Math.random() < 0.45;
+      g.fillStyle = lit ? (Math.random() < 0.5 ? "#ffd391" : "#ffe9c4") : "#1f1c26";
+      g.fillRect(c * cw + cw * 0.2, r * rh + rh * 0.22, cw * 0.6, rh * 0.5);
+    }
+}
+
+/**
+ * @param {THREE.Scene} scene
+ * @param {(c: THREE.ColorRepresentation, o?: object) => THREE.MeshStandardMaterial} M
+ */
+export function createScenery(scene, M) {
+  const glow = glowTexture();
+  /** Everything built for one room, removed together when the room changes. */
+  let root = new THREE.Group();
+  scene.add(root);
+  /** The street, sky and neighbours: only outside the booking view. */
+  let outdoor = new THREE.Group();
+  /** The façade and the hall's right wall: sink into the ground as the dollhouse opens. */
+  let cutaway = new THREE.Group();
+  /** The ceiling, its lamps and the dust in the air: gone once the camera rises above them. */
+  let overhead = new THREE.Group();
+  /** @type {THREE.Group[]} */
+  let leaves = [];
+  /** @type {THREE.PointLight[]} */
+  let roomLights = [];
+  /** @type {THREE.PointLight | null} */
+  let doorLight = null;
+  /** @type {THREE.Points | null} */
+  let dust = null;
+  /** @type {{ sprite: THREE.Sprite, x: number, y: number, z: number, phase: number }[]} */
+  let steam = [];
+  let brand = "میزو";
+  /** @type {(() => void) | null} */
+  let redrawSign = null;
+  let ambience = 0;
+  let cutawayHeight = 4.4;
+  /** @type {THREE.ShaderMaterial | null} */
+  let skyMat = null;
+  const SKY = {
+    day: new THREE.Color("#f3ede6"),
+    top: new THREE.Color("#141a35"),
+    mid: new THREE.Color("#5b3b6b"),
+    low: new THREE.Color("#f39a5c"),
+  };
+
+  // Shared materials, so the light can change them all at once.
+  const bulbM = new THREE.MeshStandardMaterial({ color: "#fff1d6", emissive: "#ffc46b" });
+  const haloM = new THREE.SpriteMaterial({
+    map: glow,
+    color: "#ffbf6e",
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    opacity: 0,
+  });
+  const fairyM = new THREE.MeshStandardMaterial({ color: "#fff4d8", emissive: "#ffcf7a" });
+  const windowM = new THREE.MeshStandardMaterial({
+    color: "#f3d7a8",
+    emissive: "#ffb867",
+    emissiveIntensity: 0,
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.05,
+    metalness: 0.1,
+    depthWrite: false,
+  });
+  const neonM = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff" });
+  const shadeM = M("#2b211b", { roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide });
+  const brassM = M("#c9a15a", { roughness: 0.3, metalness: 0.8 });
+  const cordM = M("#1b1410");
+  const pendantGeo = {
+    cord: new THREE.CylinderGeometry(0.008, 0.008, 1, 4),
+    shade: new THREE.CylinderGeometry(0.07, 0.26, 0.26, 20, 1, true),
+    cap: new THREE.CylinderGeometry(0.07, 0.07, 0.04, 12),
+    bulb: new THREE.SphereGeometry(0.075, 12, 10),
+  };
+
+  /** @param {THREE.Object3D} parent @param {number} x @param {number} y @param {number} z */
+  function halo(parent, x, y, z, s = 1.1) {
+    const sp = new THREE.Sprite(haloM);
+    sp.position.set(x, y, z);
+    sp.scale.set(s, s, s);
+    sp.renderOrder = 2;
+    parent.add(sp);
+    return sp;
+  }
+  /** @param {THREE.Object3D} g @param {THREE.Material} mat */
+  function box(g, w, h, d, x, y, z, mat, cast = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    g.add(m);
+    return m;
+  }
+
+  function sky() {
+    const geo = new THREE.SphereGeometry(320, 32, 16),
+      mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          top: { value: new THREE.Color("#141a35") },
+          mid: { value: new THREE.Color("#5b3b6b") },
+          low: { value: new THREE.Color("#f39a5c") },
+        },
+        vertexShader:
+          "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+        fragmentShader:
+          "uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h < 0.06 ? mix(low, mid, smoothstep(-0.05, 0.06, h)) : mix(mid, top, smoothstep(0.06, 0.45, h)); gl_FragColor = vec4(c, 1.0); }",
+      });
+    const s = new THREE.Mesh(geo, mat);
+    s.renderOrder = -1;
+    s.onBeforeRender = (_r, _s, cam) => s.position.copy(cam.position);
+    skyMat = mat;
+    outdoor.add(s);
+    // Stars, only high up.
+    const n = 260,
+      pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2,
+        e = 0.25 + Math.random() * 1.2;
+      pos.set(
+        [Math.cos(a) * Math.cos(e) * 300, Math.sin(e) * 300, Math.sin(a) * Math.cos(e) * 300],
+        i * 3,
+      );
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    outdoor.add(
+      new THREE.Points(
+        sg,
+        new THREE.PointsMaterial({ color: "#fff", size: 1.6, sizeAttenuation: false, fog: false }),
+      ),
+    );
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(7, 20, 14),
+      new THREE.MeshBasicMaterial({ color: "#fff3d6", fog: false }),
+    );
+    moon.position.set(-120, 150, -200);
+    outdoor.add(moon);
+    halo(outdoor, -120, 150, -200, 60);
+  }
+
+  /** @param {import("./model.js").Room} room */
+  function street(room) {
+    const { w, d, terrace } = room,
+      zFront = d / 2 + (terrace > 0 ? terrace + 0.9 : 0.4);
+    box(outdoor, 140, 0.1, 4, 0, 0.05, zFront + 2, M("#9d958c", { roughness: 0.95 }), false);
+    box(outdoor, 140, 0.16, 0.25, 0, 0.08, zFront + 4, M("#d8d1c6"), false);
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 8),
+      M("#2a2a31", { roughness: 0.85, metalness: 0.05 }),
+    );
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0.012, zFront + 8.1);
+    road.receiveShadow = true;
+    outdoor.add(road);
+    const dash = M("#e9e2c9");
+    for (let x = -68; x < 68; x += 4)
+      box(outdoor, 2, 0.01, 0.14, x, 0.02, zFront + 8.1, dash, false);
+    box(outdoor, 140, 0.1, 5, 0, 0.05, zFront + 14.6, M("#9d958c", { roughness: 0.95 }), false);
+    // Street lamps and trees along the pavement.
+    const pole = M("#26262b", { metalness: 0.6, roughness: 0.4 });
+    for (const x of [-w / 2 - 2.5, w / 2 + 2.5]) {
+      box(outdoor, 0.14, 4.6, 0.14, x, 2.3, zFront + 3.3, pole);
+      box(outdoor, 0.1, 0.1, 1.1, x, 4.55, zFront + 2.8, pole);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), bulbM);
+      head.position.set(x, 4.4, zFront + 2.3);
+      outdoor.add(head);
+      halo(outdoor, x, 4.4, zFront + 2.3, 2.4);
+    }
+    const trunk = M("#5b4030"),
+      leaf = M("#3f6b4a", { roughness: 0.9 });
+    for (const x of [-w / 2 - 6.5, w / 2 + 6.5, -w / 2 - 12, w / 2 + 12]) {
+      box(outdoor, 0.22, 2.2, 0.22, x, 1.1, zFront + 2.4, trunk);
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 1), leaf);
+      crown.position.set(x, 3, zFront + 2.4);
+      crown.castShadow = true;
+      outdoor.add(crown);
+    }
+    // The buildings next door, with lit windows.
+    for (const s of [-1, 1]) {
+      const bw = 14,
+        bh = s < 0 ? 9 : 11.5,
+        tex = canvasTexture(256, 256, drawBlock).texture,
+        mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: "#ffffff",
+          emissiveIntensity: 0.6,
+          roughness: 0.9,
+        });
+      // Next door sinks with the façade, so it never stands between the camera and the hall.
+      box(cutaway, bw, bh, d + 6, s * (w / 2 + 0.4 + bw / 2 + 0.6), bh / 2, -3 + 0.2, mat);
+    }
+    // Rooftops behind the café, darker, so the sky line is not empty.
+    box(cutaway, w + 2, 7, 4, 0, 3.5, -d / 2 - 3.5, M("#2e2933"));
+  }
+
+  /** The front of the café: walls of glass, a door that opens, the sign and the awnings. */
+  function facade(room, layout) {
+    const { w, d } = room,
+      W = w + 0.4,
+      zf = d / 2 + 0.2,
+      H = 4.4,
+      wallM = M("#3a2a22", { roughness: 0.7 }),
+      trimM = M("#1d1612", { roughness: 0.5, metalness: 0.2 }),
+      stoneM = M("#8a7767", { roughness: 0.95 });
+    cutawayHeight = 12;
+    const sideW = W / 2 - DOOR_HALF;
+    for (const s of [-1, 1]) {
+      const cx = s * (DOOR_HALF + sideW / 2);
+      box(cutaway, sideW, 0.62, 0.36, cx, 0.31, zf, stoneM);
+      // Pillars: by the door, at the end, and every few metres between.
+      const n = Math.max(1, Math.round((sideW - 0.4) / 3.4));
+      for (let i = 0; i <= n; i++) {
+        const x = s * (DOOR_HALF + 0.17 + (i / n) * (sideW - 0.34));
+        box(cutaway, 0.34, 2.1, 0.4, x, 1.67, zf, trimM);
+      }
+      box(cutaway, sideW - 0.2, 2.05, 0.06, cx, 1.66, zf, windowM, false);
+      // A striped awning over the windows.
+      const aw = sideW - 0.6,
+        stripes = canvasTexture(256, 64, (g, cw, ch) => {
+          for (let i = 0; i < 16; i++) {
+            g.fillStyle = i % 2 ? "#f2e6d4" : "#7a4b2a";
+            g.fillRect((i * cw) / 16, 0, cw / 16 + 1, ch);
+          }
+        }).texture;
+      stripes.wrapS = THREE.RepeatWrapping;
+      stripes.repeat.set(Math.max(1, aw / 2.2), 1);
+      const awning = box(
+        cutaway,
+        aw,
+        0.05,
+        1.2,
+        cx,
+        2.92,
+        zf + 0.62,
+        M("#ffffff", { map: stripes }),
+      );
+      awning.rotation.x = 0.38;
+      const valance = box(cutaway, aw, 0.22, 0.03, cx, 2.62, zf + 1.18, M("#7a4b2a"));
+      valance.castShadow = false;
+    }
+    box(cutaway, W, H - 2.72, 0.42, 0, 2.72 + (H - 2.72) / 2, zf, wallM);
+    box(cutaway, W + 0.2, 0.14, 0.6, 0, H + 0.07, zf + 0.05, trimM);
+    // The neon sign over the door.
+    neonM.map?.dispose();
+    const sign = canvasTexture(1024, 256, (g, cw, ch) => drawSign(g, cw, ch, brand));
+    redrawSign = sign.redraw;
+    whenFont(sign.redraw);
+    neonM.map = sign.texture;
+    neonM.emissiveMap = sign.texture;
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), neonM);
+    plate.position.set(0, 3.58, zf + 0.22);
+    cutaway.add(plate);
+    halo(cutaway, 0, 3.58, zf + 0.35, 3.4);
+    // The door: two leaves of glass in dark frames, hinged at the outer edges.
+    const frameM = M("#24180f", { roughness: 0.45 }),
+      doorGlass = new THREE.MeshStandardMaterial({
+        color: "#ffe0b0",
+        emissive: "#ffb867",
+        emissiveIntensity: 0,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+    leaves = [-1, 1].map((s) => {
+      const leaf = new THREE.Group();
+      leaf.position.set(s * DOOR_HALF, 0, zf);
+      const lw = DOOR_HALF,
+        cx = -s * (lw / 2);
+      box(leaf, 0.1, 2.6, 0.07, -s * 0.05, 1.3, 0, frameM);
+      box(leaf, 0.1, 2.6, 0.07, -s * (lw - 0.05), 1.3, 0, frameM);
+      box(leaf, lw, 0.12, 0.07, cx, 2.56, 0, frameM);
+      box(leaf, lw, 0.5, 0.07, cx, 0.25, 0, frameM);
+      box(leaf, lw - 0.2, 1.95, 0.03, cx, 1.47, 0, doorGlass, false);
+      box(leaf, 0.04, 0.9, 0.06, -s * (lw - 0.22), 1.25, 0.08, brassM);
+      cutaway.add(leaf);
+      return leaf;
+    });
+    windowsGlass.push(doorGlass);
+    // Wall lamps by the door, a mat and two potted shrubs.
+    for (const s of [-1, 1]) {
+      const x = s * (DOOR_HALF + 0.35);
+      box(cutaway, 0.08, 0.3, 0.2, x, 2.35, zf + 0.28, brassM);
+      const b = new THREE.Mesh(pendantGeo.bulb, bulbM);
+      b.scale.setScalar(1.3);
+      b.position.set(x, 2.25, zf + 0.42);
+      cutaway.add(b);
+      halo(cutaway, x, 2.25, zf + 0.45, 1.6);
+      const px = s * (DOOR_HALF + 0.75);
+      box(cutaway, 0.5, 0.5, 0.5, px, 0.25, zf + 0.55, M("#c8a27c"));
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 1), M("#4f8a5a"));
+      bush.position.set(px, 0.8, zf + 0.55);
+      bush.scale.y = 1.25;
+      bush.castShadow = true;
+      cutaway.add(bush);
+    }
+    box(cutaway, 2.2, 0.03, 1, 0, 0.215, zf + 0.75, M("#6b4426"), false);
+    doorLight = new THREE.PointLight("#ffb15c", 0, 16, 1.6);
+    doorLight.position.set(0, 2.4, zf + 1.6);
+    root.add(doorLight);
+    // The hall's right wall: missing in the dollhouse, there when walking.
+    const rightM = M("#efe6dc");
+    box(cutaway, 0.3, 3.2, d + 0.6, w / 2 + 0.2, 1.7, 0, rightM);
+    const nWin = Math.max(1, Math.floor(d / 5));
+    for (let i = 0; i < nWin; i++) {
+      const z = -d / 2 + (i + 0.5) * (d / nWin);
+      box(cutaway, 0.05, 1.6, 2.4, w / 2 + 0.03, 1.9, z, windowM, false);
+      box(cutaway, 0.2, 0.12, 2.6, w / 2 - 0.02, 1.05, z, M("#8a5a36"));
+    }
+    // The bar's coffee machines steam.
+    for (const it of layout.items)
+      if (it.kind === "decor" && it.type === "bar") {
+        const a = (-(it.rot || 0) * Math.PI) / 180,
+          lx = 1.6,
+          lz = -0.1;
+        for (let i = 0; i < 7; i++) {
+          const sm = new THREE.SpriteMaterial({
+              map: glow,
+              color: "#ffffff",
+              transparent: true,
+              depthWrite: false,
+              opacity: 0,
+            }),
+            sprite = new THREE.Sprite(sm);
+          overhead.add(sprite);
+          steam.push({
+            sprite,
+            x: it.x + Math.cos(a) * lx + Math.sin(a) * lz,
+            y: 2.15,
+            z: it.z - Math.sin(a) * lx + Math.cos(a) * lz,
+            phase: i / 7,
+          });
+        }
+      }
+  }
+
+  /** @type {THREE.MeshStandardMaterial[]} */
+  let windowsGlass = [];
+
+  /** The ceiling with beams, warm lights, and dust in the air. */
+  function ceiling(room) {
+    const { w, d } = room;
+    box(overhead, w + 0.4, 0.12, d + 0.4, 0, 3.36, 0, M("#4a3427", { roughness: 0.85 }), false);
+    const beam = M("#2f2119");
+    for (let x = -w / 2 + 1; x < w / 2; x += 2.4)
+      box(overhead, 0.18, 0.2, d + 0.4, x, 3.2, 0, beam, false);
+    const n = Math.max(2, Math.min(4, Math.round((w * d) / 55)));
+    roomLights = Array.from({ length: n }, (_, i) => {
+      const l = new THREE.PointLight("#ffc77d", 0, Math.max(w, d) * 0.9, 1.4);
+      l.position.set(-w / 2 + ((i + 0.5) * w) / n, 2.7, 0);
+      root.add(l);
+      return l;
+    });
+    const count = Math.min(320, Math.round(w * d * 1.4)),
+      pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++)
+      pos.set(
+        [(Math.random() - 0.5) * w, 0.4 + Math.random() * 2.8, (Math.random() - 0.5) * d],
+        i * 3,
+      );
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    dust = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        map: glow,
+        color: "#ffd9a0",
+        size: 0.05,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    dust.userData.base = pos.slice();
+    overhead.add(dust);
+  }
+
+  /** Fairy lights along the top of the back and left walls, and the menu board: always there. */
+  function walls(room) {
+    const { w, d } = room;
+    const pts = [];
+    const run = (from, to, sag) => {
+      const len = from.distanceTo(to),
+        n = Math.max(6, Math.round(len / 0.4));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n,
+          p = from.clone().lerp(to, t);
+        p.y -= Math.sin(t * Math.PI) * sag;
+        pts.push(p);
+      }
+    };
+    const top = 3.12,
+      seg = 3.2;
+    for (let x = -w / 2; x < w / 2 - 0.1; x += seg)
+      run(
+        new THREE.Vector3(x, top, -d / 2 - 0.02),
+        new THREE.Vector3(Math.min(w / 2, x + seg), top, -d / 2 - 0.02),
+        0.32,
+      );
+    for (let z = -d / 2; z < d / 2 - 0.1; z += seg)
+      run(
+        new THREE.Vector3(-w / 2 - 0.02, top, z),
+        new THREE.Vector3(-w / 2 - 0.02, top, Math.min(d / 2, z + seg)),
+        0.32,
+      );
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.04, 8, 6), fairyM, pts.length),
+      m = new THREE.Matrix4();
+    pts.forEach((p, i) => bulbs.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+    root.add(bulbs);
+    // The menu, a chalkboard on the left wall.
+    const menu = canvasTexture(640, 420, drawMenu);
+    whenFont(menu.redraw);
+    const board = new THREE.Group();
+    board.position.set(-w / 2 - 0.04, 2.05, Math.min(-d / 2 + 2.4, 0));
+    board.rotation.y = Math.PI / 2;
+    box(board, 2.3, 1.55, 0.06, 0, 0, 0, M("#5a3a24"));
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 1.4),
+      M("#ffffff", { map: menu.texture }),
+    );
+    face.position.z = 0.035;
+    board.add(face);
+    root.add(board);
+  }
+
+  const api = {
+    /** Builds everything for a room; the items' own lamps come from pendant(). */
+    build(/** @type {import("./model.js").FloorLayout} */ layout) {
+      api.dispose();
+      root = new THREE.Group();
+      outdoor = new THREE.Group();
+      cutaway = new THREE.Group();
+      overhead = new THREE.Group();
+      root.add(outdoor, cutaway, overhead);
+      scene.add(root);
+      windowsGlass = [windowM];
+      steam = [];
+      sky();
+      street(layout.room);
+      facade(layout.room, layout);
+      ceiling(layout.room);
+      walls(layout.room);
+      api.setAmbience(ambience);
+    },
+    /** A lamp hanging over a table, from the ceiling; in the table's own group. */
+    pendant(/** @type {THREE.Group} */ g) {
+      const p = new THREE.Group(),
+        low = 2.25;
+      const cord = new THREE.Mesh(pendantGeo.cord, cordM);
+      cord.scale.y = 3.3 - low;
+      cord.position.y = (3.3 + low) / 2;
+      const shade = new THREE.Mesh(pendantGeo.shade, shadeM);
+      shade.position.y = low;
+      const cap = new THREE.Mesh(pendantGeo.cap, brassM);
+      cap.position.y = low + 0.14;
+      const bulb = new THREE.Mesh(pendantGeo.bulb, bulbM);
+      bulb.position.y = low - 0.1;
+      p.add(cord, shade, cap, bulb);
+      halo(p, 0, low - 0.12, 0, 1.3);
+      // Shared geometry and materials: the table's group must not dispose of them.
+      p.traverse((o) => (o.userData.shared = true));
+      g.add(p);
+      return p;
+    },
+    /** 0 is the booking view's daylight; 1 is dusk, with every lamp on. */
+    setAmbience(/** @type {number} */ a) {
+      ambience = a;
+      bulbM.emissiveIntensity = lerp(0.3, 2.6, a);
+      fairyM.emissiveIntensity = lerp(0.5, 3.2, a);
+      haloM.opacity = lerp(0, 0.85, a);
+      neonM.emissiveIntensity = lerp(0.7, 1.05, a);
+      neonM.color.setScalar(lerp(1, 0.2, a));
+      windowsGlass.forEach((m) => (m.emissiveIntensity = lerp(0, 0.9, a)));
+      roomLights.forEach((l) => (l.intensity = lerp(0, 9, a)));
+      if (doorLight) doorLight.intensity = lerp(0, 11, a);
+      if (dust) /** @type {THREE.PointsMaterial} */ (dust.material).opacity = lerp(0, 0.55, a);
+      if (skyMat)
+        for (const k of ["top", "mid", "low"])
+          skyMat.uniforms[k].value.lerpColors(SKY.day, SKY[k], Math.min(1, a * 1.25));
+    },
+    /** What shows: the street, the façade and right wall (sunk by `sink`, 0 up to 1 gone), the ceiling. */
+    show(/** @type {{ outdoor: boolean, sink: number, overhead: boolean }} */ s) {
+      outdoor.visible = s.outdoor;
+      cutaway.visible = s.sink < 1;
+      cutaway.position.y = -s.sink * cutawayHeight;
+      overhead.visible = s.overhead;
+    },
+    /** Opens the doors, 0 shut to 1 wide open (inwards). */
+    setDoor(/** @type {number} */ open) {
+      const a = open * 1.75;
+      if (leaves[0]) leaves[0].rotation.y = a;
+      if (leaves[1]) leaves[1].rotation.y = -a;
+    },
+    /** The café's name on the neon sign. */
+    setBrand(/** @type {string} */ name) {
+      brand = (name || "میزو").trim().slice(0, 28) || "میزو";
+      redrawSign?.();
+    },
+    /** Moves the dust and steam; only while the camera is inside or outside, not in the dollhouse. */
+    update(/** @type {number} */ t) {
+      if (dust && overhead.visible) {
+        const attr = /** @type {THREE.BufferAttribute} */ (dust.geometry.getAttribute("position")),
+          base = dust.userData.base,
+          arr = /** @type {Float32Array} */ (attr.array);
+        for (let i = 0; i < arr.length; i += 3) {
+          const k = i * 0.37;
+          arr[i] = base[i] + Math.sin(t * 0.21 + k) * 0.35;
+          arr[i + 1] = base[i + 1] + Math.sin(t * 0.17 + k * 1.3) * 0.25;
+          arr[i + 2] = base[i + 2] + Math.cos(t * 0.19 + k) * 0.35;
+        }
+        attr.needsUpdate = true;
+      }
+      for (const s of steam) {
+        const p = (t / 2.6 + s.phase) % 1;
+        s.sprite.position.set(s.x + Math.sin(t * 1.3 + s.phase * 9) * 0.06 * p, s.y + p * 0.9, s.z);
+        s.sprite.scale.setScalar(0.12 + p * 0.45);
+        s.sprite.material.opacity = Math.sin(p * Math.PI) * 0.35 * Math.max(0.35, ambience);
+      }
+    },
+    dispose() {
+      root.traverse((o) => {
+        const mesh = /** @type {THREE.Mesh} */ (o);
+        if (mesh.geometry && !Object.values(pendantGeo).includes(mesh.geometry))
+          mesh.geometry.dispose();
+        const own = [mesh.material]
+          .flat()
+          .filter((m) => m && ![bulbM, haloM, fairyM, windowM, neonM, shadeM, brassM].includes(m));
+        own.forEach((m) => {
+          const tex = /** @type {any} */ (m).map;
+          if (tex && tex !== glow && tex !== neonM.map) tex.dispose();
+          m.dispose();
+        });
+      });
+      roomLights.forEach((l) => l.dispose());
+      doorLight?.dispose();
+      roomLights = [];
+      doorLight = null;
+      dust = null;
+      scene.remove(root);
+    },
+  };
+  return api;
+}

@@ -58,6 +58,9 @@ let mode = "book",
 const form = { name: "", phone: "", note: "" };
 /** @type {{ item: Item, data: any, mobile: string, time: string, date: string, party: number } | null} */
 let lastBooking = null;
+/** The entrance film: "waiting" for the floor and engine, "playing", or "none". */
+let intro = "none";
+let floorLoaded = false;
 
 const fullId = (t) => `branch:${store.currentCafeSlug}:${store.currentBranch}:${t.id}`;
 const dirty = () => JSON.stringify(exportLayout(layout)) !== savedJSON;
@@ -1010,12 +1013,78 @@ function onPick(it) {
   if (it.kind === "table") selectTable(it);
 }
 
+/* ------------------------------------------------------------------ entrance and walking */
+
+const introKey = () => `mizo.entered:${store.currentCafeSlug}`;
+/** The entrance plays once per visit, and never for those who ask for less motion. */
+function wantIntro() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try {
+    return !sessionStorage.getItem(introKey());
+  } catch {
+    return true;
+  }
+}
+/** Covers the floor until the film can start, so the dollhouse does not flash first. */
+function beginIntro() {
+  intro = "waiting";
+  byId("floorIntroName").textContent = store.cafeProfile?.cafe?.name || "میزو";
+  byId("floorIntro").hidden = false;
+  app().classList.add("intro");
+  // A slow network or engine: the booking page does not wait for the film.
+  setTimeout(() => intro === "waiting" && endIntro(), 9000);
+}
+function rollIntro() {
+  if (intro !== "waiting" || !scene || !floorLoaded) return;
+  intro = "playing";
+  app().classList.add("rolling");
+  scene.intro({ done: endIntro });
+}
+function endIntro() {
+  if (intro === "none") return;
+  intro = "none";
+  try {
+    sessionStorage.setItem(introKey(), "1");
+  } catch {}
+  const root = app(),
+    cover = byId("floorIntro");
+  cover.classList.add("out");
+  root.classList.remove("intro", "rolling");
+  root.classList.add("arrive");
+  setTimeout(() => {
+    cover.hidden = true;
+    cover.classList.remove("out");
+    root.classList.remove("arrive");
+  }, 1100);
+  const hint = byId("floorHint");
+  hint.classList.remove("gone");
+  setTimeout(() => hint.classList.add("gone"), 6000);
+}
+function skipIntro() {
+  if (intro === "playing") scene?.skipIntro();
+  else endIntro();
+}
+/** Steps into the café in first person, or back out to the floor plan. */
+function toggleWalk() {
+  if (!scene || mode !== "book") return;
+  const view = scene.view();
+  if (view === "iso") scene.walk(true);
+  else if (view === "walk") scene.walk(false);
+}
+/** @param {string} view */
+function onView(view) {
+  app().dataset.view = view;
+  byId("floorWalk").setAttribute("aria-pressed", String(view === "walk"));
+  if (view === "walk") byId("floorHint").classList.add("gone");
+}
+
 async function startScene() {
   if (engineState !== "idle") return;
   engineState = "loading";
   try {
     const createFloor = await loadEngine();
     scene = createFloor(byId("floorScene"), {
+      onView,
       onPick,
       onEmpty: () => {
         if (mode === "edit" || panelMode !== "done") {
@@ -1032,12 +1101,16 @@ async function startScene() {
     engineState = "ready";
     scene.setMode(/** @type {"book" | "edit"} */ (mode));
     scene.setLayout(layout);
+    scene.setBrand(store.cafeProfile?.cafe?.name || "");
+    app().dataset.view = scene.view();
     byId("floorScene").dataset.ready = "true";
+    rollIntro();
   } catch {
     // No WebGL, or the engine could not load: the list of tables does the same job.
     engineState = "failed";
     scene = null;
     byId("floorFallback").hidden = false;
+    endIntro();
   }
   repaint();
 }
@@ -1047,9 +1120,12 @@ export async function startFloor() {
   app().hidden = false;
   state.guests = Math.min(state.guests || 2, store.cafeSettings.maxPartySize || 20);
   if (!state.date) state.date = days()[0].date;
+  if (mode === "book" && intro === "none" && wantIntro()) beginIntro();
   repaint();
   startScene();
   await loadFloor();
+  floorLoaded = true;
+  rollIntro();
   await refreshFloor();
   // Nothing left today (late in the evening, or closed): start on the next day that has room.
   for (let i = 1; i < 7 && !slots().some((s) => s.available); i++) {
@@ -1085,8 +1161,14 @@ export function wireFloor() {
     }
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") openPop(null);
+    if (e.key !== "Escape") return;
+    openPop(null);
+    if (intro !== "none") skipIntro();
+    else if (scene?.view() === "walk" && !panel().classList.contains("open")) scene.walk(false);
   });
+  byId("floorIntroSkip").onclick = skipIntro;
+  byId("floorWalk").onclick = toggleWalk;
+  byId("floorWalkExit").onclick = () => scene?.walk(false);
   byId("floorDays").onclick = (e) => {
     const b = /** @type {HTMLElement} */ (e.target).closest("[data-d]");
     if (!(b instanceof HTMLElement)) return;

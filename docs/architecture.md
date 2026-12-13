@@ -15,7 +15,7 @@
 | `web/src/saas-console.js` | The SaaS console (`/saas-admin`), bundled on its own as `/saas-admin.js` |
 | `web/src/state.js` | Shared frontend state: the booking `state` and the mutable `store` |
 | `web/src/dom.js` | `byId()`, typed from `web/index.html`; and the `html` tag and `setHtml()`, the only way markup reaches the page |
-| `web/src/floor3d/` | The café's booking page and floor editor in 3D: `view.js` (booking, holds, payments, editing), `model.js` (table types, zones, overlaps; pure), `engine.js` (the three.js scene), bundled on its own as `/floor3d.js` and loaded by `loader.js` only on a café's page |
+| `web/src/floor3d/` | The café's booking page and floor editor in 3D: `view.js` (booking, holds, payments, editing, the entrance and walking), `model.js` (table types, zones, overlaps, where a walker may step; pure), `engine.js` (the three.js scene and its views), `scenery.js` (street, façade, ceiling, lamps and the dusk light), `walker.js` (keys, drag-to-look and joystick), bundled on its own as `/floor3d.js` and loaded by `loader.js` only on a café's page |
 | `web/css/main/`, `editor/`, `saas/` | Stylesheets by feature. Each folder is served as one file (`/styles.css`, `/editor.css`, `/saas-admin.css`), its files joined in name order |
 | `db/schema.ts`, `drizzle/` | The schema and D1 migrations, applied in order |
 
@@ -37,6 +37,14 @@ The build (`scripts/build.sh`):
 - The owner reviews a floor map before it is published. A table with reservations cannot be deleted.
 - While a customer fills in the booking form, their table is **held** for 5 minutes (`worker/src/holds.js`). A hold is created by one conditional insert that checks overlapping holds and reservations, the trigger `reservation_table_held` refuses anyone else's booking on it, and availability leaves it out. The holder's booking, sent with `holdToken`, deletes the hold in the same transaction; going back releases it; expiry needs nothing.
 - A branch's floor is one room in metres with an optional terrace in front (`worker/src/map.js`): tables in `cafe_tables` (type, position, turn, features), the room and decor as JSON in the branch's one area row. A table's zone (hall, VIP, terrace) follows from where it stands. Floors saved before the 3D editor are read as one room, with the same table ids, until the owner saves.
+
+## The 3D views
+
+The scene has three views (`engine.js`); the booking view is the one every booking path needs, the other two are extras.
+
+- **Dollhouse** (`iso`): the orthographic isometric view for booking and the editor. The room's front and right walls, the ceiling and the street are hidden, the light is daylight, and the scene draws on demand.
+- **Entrance** (`intro`): a perspective camera on the street at dusk; the doors open, the camera flies in, then up, while the façade and the buildings next door sink into the ground and the light turns to day. It ends in the dollhouse with a dolly zoom (the camera backs far away as its lens narrows), so the hand-over to the orthographic camera cannot be seen. It plays once per visit (`sessionStorage`), never with `prefers-reduced-motion`, and the booking controls appear when it ends or is skipped. The page waits at most 9 seconds for it.
+- **Walking** (`walk`): first person at eye height, with WASD or the arrow keys, dragging to look, the wheel, and a joystick on touch screens. `model.js` `walkTo()` keeps the walker in the hall and terrace, out through the door only, and round tables, plants and the bar. Tapping a table walks up to it and opens the same booking panel; labels show only for tables in view. The editor always switches back to the dollhouse.
 
 ## Times
 

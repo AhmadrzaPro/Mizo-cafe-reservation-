@@ -137,3 +137,74 @@ export function exportLayout(layout) {
     ),
   };
 }
+
+/* Walking through the café in first person (engine.js "walk" view). Pure, so tests can check it. */
+
+/** Half the width of the front door's opening, in metres; the façade stands at z = d / 2. */
+export const DOOR_HALF = 1.3;
+/** The walker's body radius, in metres. */
+export const WALKER_R = 0.3;
+
+/**
+ * What a walker bumps into: a circle per table, plant and pot by the door, and a row of circles
+ * along a bar, turned with it.
+ * @param {FloorLayout} layout
+ * @returns {{ x: number, z: number, r: number }[]}
+ */
+export function walkObstacles(layout) {
+  /** @type {{ x: number, z: number, r: number }[]} */
+  const out = [];
+  for (const it of layout.items) {
+    if (it.kind === "table") out.push({ x: it.x, z: it.z, r: (TYPES[it.type]?.r || 1.5) * 0.8 });
+    else if (it.type === "plant") out.push({ x: it.x, z: it.z, r: 0.55 });
+    else if (it.type === "bar") {
+      const a = (-(it.rot || 0) * Math.PI) / 180;
+      for (let s = -2.8; s <= 2.81; s += 0.7)
+        out.push({
+          x: it.x + Math.cos(a) * s + Math.sin(a) * 0.15,
+          z: it.z - Math.sin(a) * s + Math.cos(a) * 0.15,
+          r: 0.75,
+        });
+    }
+  }
+  if (layout.room.terrace > 0)
+    for (const s of [-1, 1])
+      out.push({ x: s * (DOOR_HALF + 0.75), z: layout.room.d / 2 + 0.75, r: 0.4 });
+  return out;
+}
+
+/**
+ * Where a walker who tried to step to (x, z) ends up: inside the hall and terrace, through the
+ * door but not the façade beside it, and outside every obstacle.
+ * @param {FloorLayout} layout @param {number} x @param {number} z
+ * @param {{ x: number, z: number, r: number }[]} [obstacles]
+ * @returns {{ x: number, z: number }}
+ */
+export function walkTo(layout, x, z, obstacles = walkObstacles(layout)) {
+  const { w, d, terrace } = layout.room,
+    r = WALKER_R,
+    front = d / 2;
+  for (let pass = 0; pass < 3; pass++) {
+    for (const o of obstacles) {
+      const dx = x - o.x,
+        dz = z - o.z,
+        dist = Math.hypot(dx, dz),
+        min = o.r + r;
+      if (dist >= min) continue;
+      if (dist < 1e-6) {
+        z = o.z + min;
+        continue;
+      }
+      x = o.x + (dx / dist) * min;
+      z = o.z + (dz / dist) * min;
+    }
+    x = Math.max(-w / 2 + r + 0.1, Math.min(w / 2 - r - 0.1, x));
+    z = Math.max(-d / 2 + r + 0.1, Math.min(front + Math.max(0, terrace - 0.4) - r, z));
+    // The façade: a wall at the front, open only at the door.
+    if (Math.abs(z - front) < r + 0.15 && Math.abs(x) > DOOR_HALF - r) {
+      if (Math.abs(x) < DOOR_HALF + 0.2) x = Math.sign(x) * (DOOR_HALF - r);
+      else z = z < front ? front - r - 0.15 : front + r + 0.15;
+    }
+  }
+  return { x, z };
+}
