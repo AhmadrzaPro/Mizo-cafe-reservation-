@@ -36,6 +36,9 @@ test("the café's page is its 3D floor, with only the café's own details", asyn
   await expect(page.locator("#floorCafeName")).toHaveText("کافه نارنج");
   await expect(page.locator("#features")).toBeHidden();
   await expect(page.locator("body")).not.toContainText("روما");
+  // Without the entrance film the floor plan is open from above: no street, walls or ceiling.
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-ready", "true");
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
 });
 
 test("without a café the page introduces Mizo, and no floor is loaded", async ({ page }) => {

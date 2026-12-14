@@ -22,9 +22,11 @@ test("the café opens with its entrance, which can be skipped and plays once a v
   await expect(page.locator("#floorIntroName")).toHaveText(cafe.name);
   // The booking controls wait for the film.
   await expect(page.locator("#floorDayBtn")).toBeHidden();
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", /street/);
   await page.locator("#floorIntroSkip").click();
   await expect(page.locator("#floorIntro")).toBeHidden();
   await expect(page.locator("#floorApp")).toHaveAttribute("data-view", "iso");
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
   await expect(page.locator("#floorDayBtn")).toBeVisible();
   await page.locator('.tlabel[data-state="free"]').first().click();
   await expect(page.locator("#floorPanel .status")).toContainText("آزاد است");
@@ -32,6 +34,9 @@ test("the café opens with its entrance, which can be skipped and plays once a v
   await page.reload();
   await expect(page.locator("#floorTimeLabel")).toHaveText(/[۰-۹]/);
   await expect(page.locator("#floorIntro")).toBeHidden();
+  // No film this time, and still nothing drawn over the floor plan.
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-ready", "true");
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
   await expect(page.locator("#floorApp")).not.toHaveClass(/intro/);
 });
 
@@ -45,6 +50,7 @@ test("customers walk through the café in first person and pick a table there", 
   await page.locator("#floorWalk").click();
   await expect(page.locator("#floorApp")).toHaveAttribute("data-view", "walk", { timeout: 15000 });
   await expect(page.locator("#floorWalkHud")).toBeVisible();
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "street walls ceiling");
   await expect(page.locator(".walk-stick")).toBeVisible({ visible: isMobile });
   await expect(page.locator("#floorWalk")).toBeHidden();
   if (!isMobile) {
@@ -60,4 +66,5 @@ test("customers walk through the café in first person and pick a table there", 
   await page.locator("#floorWalkExit").click();
   await expect(page.locator("#floorApp")).toHaveAttribute("data-view", "iso", { timeout: 15000 });
   await expect(page.locator("#floorWalk")).toBeVisible();
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
 });

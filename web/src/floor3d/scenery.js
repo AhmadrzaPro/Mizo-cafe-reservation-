@@ -180,6 +180,9 @@ export function createScenery(scene, M) {
   /** @type {(() => void) | null} */
   let redrawSign = null;
   let ambience = 0;
+  /** What is shown and how far the doors are open: kept, so a rebuilt room looks the same. */
+  let shown = { outdoor: false, sink: 1, overhead: false };
+  let door = 1;
   let cutawayHeight = 4.4;
   /** @type {THREE.ShaderMaterial | null} */
   let skyMat = null;
@@ -594,6 +597,8 @@ export function createScenery(scene, M) {
       ceiling(layout.room);
       walls(layout.room);
       api.setAmbience(ambience);
+      api.show(shown);
+      api.setDoor(door);
     },
     /** A lamp hanging over a table, from the ceiling; in the table's own group. */
     pendant(/** @type {THREE.Group} */ g) {
@@ -633,13 +638,22 @@ export function createScenery(scene, M) {
     },
     /** What shows: the street, the façade and right wall (sunk by `sink`, 0 up to 1 gone), the ceiling. */
     show(/** @type {{ outdoor: boolean, sink: number, overhead: boolean }} */ s) {
+      shown = { ...s };
       outdoor.visible = s.outdoor;
       cutaway.visible = s.sink < 1;
       cutaway.position.y = -s.sink * cutawayHeight;
       overhead.visible = s.overhead;
     },
+    /** The parts on screen now, read from the scene itself: "street", "walls", "ceiling". */
+    parts: () =>
+      [
+        outdoor.visible && "street",
+        cutaway.visible && "walls",
+        overhead.visible && "ceiling",
+      ].filter(Boolean),
     /** Opens the doors, 0 shut to 1 wide open (inwards). */
     setDoor(/** @type {number} */ open) {
+      door = open;
       const a = open * 1.75;
       if (leaves[0]) leaves[0].rotation.y = a;
       if (leaves[1]) leaves[1].rotation.y = -a;

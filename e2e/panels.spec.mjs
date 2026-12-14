@@ -89,6 +89,8 @@ test("a table the owner adds and saves in the floor editor is offered to custome
   await page.locator('#floorPanel [data-tag="مبل راحتی"]').click();
   await page.locator('#floorEditTools [data-et="save"]').click();
   await expect(page.locator("#floorToast")).toContainText("منتشر شد");
+  // The saved floor is drawn again from above, with nothing over it.
+  await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
 
   const context = await browser.newContext({ baseURL }),
     customer = await context.newPage();

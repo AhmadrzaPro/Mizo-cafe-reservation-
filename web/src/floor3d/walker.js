@@ -19,7 +19,9 @@ export function createWalker(surface, container) {
   const typing = (e) =>
     /** @type {HTMLElement} */ (e.target)?.closest?.("input, textarea, select, [contenteditable]");
   const onKey = (e) => {
-    if (!on || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Not while typing, nor while a dialog (tracking, the staff panel) is over the café.
+    if (!on || typing(e) || document.querySelector("dialog[open]")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
     if (
       [

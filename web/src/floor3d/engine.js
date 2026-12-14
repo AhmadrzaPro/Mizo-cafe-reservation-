@@ -204,7 +204,10 @@ export function createFloor(container, hooks) {
     scenery.show(s);
     overheadOn = s.overhead;
     pendants.forEach((p) => (p.visible = s.overhead));
+    markParts();
   }
+  /** Says on the container what surrounds the floor now, for tests and styles. */
+  const markParts = () => (container.dataset.scenery = scenery.parts().join(" "));
   /** @param {THREE.Group | null} g */
   function disposeGroup(g) {
     if (!g) return;
@@ -247,6 +250,7 @@ export function createFloor(container, hooks) {
   function buildRoom() {
     scenery.build(layout);
     sceneryStale = false;
+    markParts();
     disposeGroup(roomG);
     const g = (roomG = new THREE.Group());
     scene.add(g);
@@ -917,6 +921,7 @@ export function createFloor(container, hooks) {
     if (sceneryStale) {
       scenery.build(layout);
       sceneryStale = false;
+      markParts();
     }
     fly = null;
     controls.autoRotate = false;
@@ -943,6 +948,8 @@ export function createFloor(container, hooks) {
       if (grid) grid.visible = next === "edit";
       container.dataset.mode = next;
       // The editor works in the dollhouse only.
+      // A film still running ends as if skipped, so whoever waits for it hears that it ended.
+      if (next === "edit" && view === "intro") api.skipIntro();
       if (next === "edit" && view !== "iso") landIso();
     },
     /** The café's name, for the neon sign over the door. @param {string} name */

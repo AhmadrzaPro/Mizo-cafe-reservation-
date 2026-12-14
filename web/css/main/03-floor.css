@@ -1312,6 +1312,10 @@ body[data-mode="cafe"] > main {
   opacity: 0;
   pointer-events: none;
 }
+/* Hidden labels must not be tappable either: each label button catches taps on its own. */
+.floor-labels.hide .tlabel {
+  pointer-events: none;
+}
 
 /* Walking through the café. */
 .floor-walk {

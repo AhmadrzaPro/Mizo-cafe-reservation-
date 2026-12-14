@@ -1164,7 +1164,12 @@ export function wireFloor() {
     if (e.key !== "Escape") return;
     openPop(null);
     if (intro !== "none") skipIntro();
-    else if (scene?.view() === "walk" && !panel().classList.contains("open")) scene.walk(false);
+    else if (
+      scene?.view() === "walk" &&
+      !panel().classList.contains("open") &&
+      !document.querySelector("dialog[open]")
+    )
+      scene.walk(false);
   });
   byId("floorIntroSkip").onclick = skipIntro;
   byId("floorWalk").onclick = toggleWalk;
