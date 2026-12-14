@@ -501,6 +501,8 @@ export function createFloor(container, hooks) {
         box(g, half, 1.6, 0.05, cx, 1.6, d / 2 + 0.2, gl, false);
       });
       for (let x = -w / 2 + 1; x <= w / 2 - 1; x += 2.2) {
+        // A way in from the street, in line with the door.
+        if (Math.abs(x) < 1.4) continue;
         box(g, 1.6, 0.5, 0.5, x, 0.4, d / 2 + terrace + 0.3, S("wood", "#8d6a4c"));
         const hedge = new THREE.Mesh(
           new THREE.SphereGeometry(0.45, 12, 10),
@@ -1015,11 +1017,15 @@ export function createFloor(container, hooks) {
     }
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
     down = null;
-    if (view !== "iso" && (view !== "walk" || !tablesHere())) return;
+    if (view !== "iso" && view !== "walk") return;
     setMv(e);
-    const it = hitItem();
+    // Walking, a tap on a table books it; anywhere else, the walker goes there.
+    const it = view === "iso" || tablesHere() ? hitItem() : undefined;
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
-    else hooks.onEmpty();
+    else {
+      hooks.onEmpty();
+      if (view === "walk") walkToward(ray.ray);
+    }
   });
   controls.addEventListener("start", () => (fly = null));
   const onResize = () => {
@@ -1118,17 +1124,20 @@ export function createFloor(container, hooks) {
 
   /**
    * A camera move made of shots, eased as one; `step` gets the overall progress each frame.
-   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
+   * With `paced`, each shot eases in and out by itself, so the camera can stop and look between
+   * moves; otherwise the whole move eases as one.
+   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], paced?: boolean, step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
    */
   let tween = null;
   function runTween() {
     if (!tween) return;
     const raw = clamp01((now() - tween.t0) / tween.dur),
-      g = inOut(raw),
+      g = tween.paced ? raw : inOut(raw),
       { shots, marks } = tween;
     let i = 0;
     while (i < marks.length - 2 && g > marks[i + 1]) i++;
-    const e = clamp01((g - marks[i]) / (marks[i + 1] - marks[i]));
+    const k = clamp01((g - marks[i]) / (marks[i + 1] - marks[i])),
+      e = tween.paced ? inOut(k) : k;
     applyShot(blendShot(shots[i], shots[i + 1], e));
     tween.step?.(g, persp.position);
     if (raw >= 1) {
@@ -1139,12 +1148,13 @@ export function createFloor(container, hooks) {
   }
   /**
    * The ceiling and lamps go once the camera rises above them; leaving from upstairs, above the
-   * upper floor's. @param {THREE.Vector3} cam
+   * upper floor's. From the street they stay, seen through the windows and the door, until the
+   * camera rises high enough to look over the front. @param {THREE.Vector3} cam
    */
   const underRoof = (cam, high = false) =>
-    cam.y < (high ? UPSTAIRS.floor + UPSTAIRS.height - 0.1 : 3.25) &&
-    Math.abs(cam.x) < layout.room.w / 2 + 0.3 &&
-    Math.abs(cam.z) < layout.room.d / 2 + 0.3;
+    Math.abs(cam.x) < layout.room.w / 2 + 0.3 && Math.abs(cam.z) < layout.room.d / 2 + 0.3
+      ? cam.y < (high ? UPSTAIRS.floor + UPSTAIRS.height - 0.1 : 3.25)
+      : cam.y < 4.5;
 
   /* ---------------------------------------------------------------- walking */
 
@@ -1158,6 +1168,11 @@ export function createFloor(container, hooks) {
   /** @type {{ t0: number, from: typeof me, to: { x: number, z: number, yaw: number, pitch: number } } | null} */
   let approach = null;
   const startSpot = () => ({ x: 0, z: layout.room.d / 2 - 1.4, yaw: 0, pitch: -0.1 });
+  /** On the pavement in front of the café, looking up at it, before stepping in. */
+  const outsideSpot = () => {
+    const { d, terrace } = layout.room;
+    return { x: 0, z: d / 2 + (terrace > 0 ? terrace + 0.9 : 0.4) + 2.4, yaw: 0, pitch: 0.2 };
+  };
   /** The shot a walker at a spot sees. @param {{ x: number, z: number, yaw: number, pitch: number }} p */
   function walkShot(p) {
     const eye = new THREE.Vector3(p.x, EYE, p.z),
@@ -1179,6 +1194,7 @@ export function createFloor(container, hooks) {
   /** Starts up or down the stair. @param {boolean} up @param {() => void} [then] */
   function startClimb(up, then) {
     approach = null;
+    dropGoal();
     climb = { t0: now(), up, from: { x: me.x, z: me.z }, then };
     me.vx = me.vz = 0;
     labels.domElement.classList.add("hide");
@@ -1249,18 +1265,44 @@ export function createFloor(container, hooks) {
         return;
       }
     }
+    // Keys, the joystick or the wheel take over from a walk to a tapped spot.
+    if (goal && (input.forward || input.strafe || input.wheel)) dropGoal();
     me.yaw += input.dx * 0.0042 + input.turn * 1.9 * dt;
     me.pitch = Math.max(-1.05, Math.min(0.85, me.pitch + input.dy * 0.0035));
     const speed = input.run ? 4.2 : 2.4,
       sin = Math.sin(me.yaw),
       cos = Math.cos(me.yaw),
-      tx = (-sin * input.forward + cos * input.strafe) * speed,
-      tz = (-cos * input.forward - sin * input.strafe) * speed,
       k = 1 - Math.exp(-dt * 10);
+    let tx = (-sin * input.forward + cos * input.strafe) * speed,
+      tz = (-cos * input.forward - sin * input.strafe) * speed;
+    if (goal) {
+      const g = goal,
+        dx = g.x - me.x,
+        dz = g.z - me.z,
+        dist = Math.hypot(dx, dz);
+      if (dist < 0.15) return arrive();
+      // Head for it, turning to face the way, and round whatever stands between.
+      if (!walker.dragging() && dist > 0.4) me.yaw = turnTo(me.yaw, Math.atan2(-dx, -dz), dt * 5);
+      const v = Math.min(2.4, dist * 2.5 + 0.5);
+      tx = (dx / dist) * v;
+      tz = (dz / dist) * v;
+      if (dist < g.best - 0.05) {
+        g.best = dist;
+        g.seen = now();
+      } else if (now() - g.seen > 0.8) {
+        // Hemmed in: a table walk glides the rest of the way; a tap just stops.
+        if (g.face) {
+          approach = { t0: now(), from: { ...me }, to: { x: g.x, z: g.z, ...g.face } };
+          dropGoal();
+          return placeWalker();
+        }
+        dropGoal();
+      }
+    }
     me.vx += (tx - me.vx) * k + -sin * input.wheel * 2.2;
     me.vz += (tz - me.vz) * k + -cos * input.wheel * 2.2;
     // Coming to rest stops: a speed that only fades would keep the view and labels creeping.
-    if (!input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
+    if (!goal && !input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
       me.vx = me.vz = 0;
     const wantX = me.x + me.vx * dt,
       wantZ = me.z + me.vz * dt;
@@ -1285,6 +1327,81 @@ export function createFloor(container, hooks) {
     me.bob += Math.hypot(me.vx, me.vz) * dt * 3.2;
     placeWalker();
   }
+  /** Turns an angle towards another by a share of the way. */
+  const turnTo = (from, to, share) =>
+    from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, share);
+  /**
+   * A spot the walker is walking to by itself, round tables and chairs: a tapped spot, a table's
+   * side, or the foot of the stair. `face` is the view to turn to on arrival; `then` runs there.
+   * @type {{ x: number, z: number, best: number, seen: number, face?: { yaw: number, pitch: number }, then?: () => void } | null}
+   */
+  let goal = null;
+  // A ring on the floor where a tap sends the walker.
+  const mark = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.24, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: "#fff4e0",
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  mark.visible = false;
+  scene.add(mark);
+  /** @param {{ x: number, z: number, face?: { yaw: number, pitch: number }, then?: () => void }} g @param {boolean} [show] */
+  function setGoal(g, show = false) {
+    approach = null;
+    goal = { ...g, best: Infinity, seen: now() };
+    mark.visible = show;
+    if (show) mark.position.set(g.x, me.lift + (me.level ? 0.02 : 0.22), g.z);
+  }
+  function dropGoal() {
+    goal = null;
+    mark.visible = false;
+  }
+  function arrive() {
+    const g = /** @type {NonNullable<typeof goal>} */ (goal);
+    dropGoal();
+    me.vx = me.vz = 0;
+    if (g.face) approach = { t0: now(), from: { ...me }, to: { x: me.x, z: me.z, ...g.face } };
+    placeWalker();
+    g.then?.();
+  }
+  /**
+   * Walks to where a tap points: the floor, or the stair, which is then climbed (or gone down).
+   * @param {THREE.Ray} r
+   */
+  function walkToward(r) {
+    if (climb) return;
+    if (stair) {
+      // The ray's nearest pass by the stair's axis, within its height on this floor.
+      const h = Math.hypot(r.direction.x, r.direction.z) || 1e-6,
+        t =
+          ((stair.x - r.origin.x) * r.direction.x + (stair.z - r.origin.z) * r.direction.z) /
+          (h * h),
+        p = r.at(t, new THREE.Vector3());
+      if (
+        t > 0 &&
+        Math.hypot(p.x - stair.x, p.z - stair.z) < UPSTAIRS.stairR &&
+        Math.abs(p.y - me.lift - 1) < 2.6
+      ) {
+        const out = UPSTAIRS.stairR + WALKER_R + 0.25;
+        return setGoal({
+          x: stair.x + Math.cos(stair.a) * out,
+          z: stair.z + Math.sin(stair.a) * out,
+          then: () => startClimb(!me.level),
+        });
+      }
+    }
+    const p = r.intersectPlane(
+      new THREE.Plane(new THREE.Vector3(0, 1, 0), -(me.lift + (me.level ? 0 : 0.2))),
+      new THREE.Vector3(),
+    );
+    if (!p || Math.hypot(p.x - me.x, p.z - me.z) > 30) return;
+    const at = walkTo(layout, p.x, p.z, me.level ? upperObs : obstacles, me.level ? 1 : 0);
+    setGoal(at, true);
+  }
   /** Walks up to a table and looks at it, leaving room for the panel. @param {SceneItem} it */
   function walkUpTo(it) {
     // The tables are downstairs.
@@ -1305,16 +1422,12 @@ export function createFloor(container, hooks) {
     const yaw = Math.atan2(-(it.x - spot.x), -(it.z - spot.z)),
       dist = Math.hypot(it.x - spot.x, it.z - spot.z),
       look = -Math.atan2(EYE - 0.85, dist);
-    approach = {
-      t0: now(),
-      from: { ...me },
-      to: {
-        x: spot.x,
-        z: spot.z,
-        yaw: yaw + (isMobile() ? 0 : -0.26),
-        pitch: look + (isMobile() ? -0.16 : 0.05),
-      },
-    };
+    // Walked there, round the other tables; turned to it on arrival.
+    setGoal({
+      x: spot.x,
+      z: spot.z,
+      face: { yaw: yaw + (isMobile() ? 0 : -0.26), pitch: look + (isMobile() ? -0.16 : 0.05) },
+    });
   }
 
   /** When the walls began to rise around a walker who just stepped in, in seconds. */
@@ -1441,8 +1554,10 @@ export function createFloor(container, hooks) {
       const { d, terrace } = layout.room,
         zf = d / 2 + 0.2,
         street = zf + terrace + (terrace ? 1 : 0.4),
+        // The whole café from across the street, then down to its door, in, and up.
         shots = [
-          shotAt(new THREE.Vector3(0.6, 2.6, zf), new THREE.Vector3(-5.5, 3.4, street + 13), 46),
+          shotAt(new THREE.Vector3(0, 3.7, zf), new THREE.Vector3(8, 5.4, street + 19), 44),
+          shotAt(new THREE.Vector3(0.4, 3.1, zf), new THREE.Vector3(-4.5, 2.9, street + 10), 48),
           shotAt(new THREE.Vector3(0, 1.75, zf - 5), new THREE.Vector3(0, 1.8, zf + 2.2), 58),
           shotAt(new THREE.Vector3(0, 1.0, -d / 2 + 1.5), new THREE.Vector3(0, 1.95, zf - 2.6), 64),
           isoShot(),
@@ -1453,15 +1568,15 @@ export function createFloor(container, hooks) {
       labels.domElement.classList.add("hide");
       applyShot(shots[0]);
       setView("intro");
-      const dur = o.fast ? 0.01 : 7.6;
+      const dur = o.fast ? 0.01 : 10.5;
       tween = {
         t0: now(),
         dur,
         shots,
-        marks: [0, 0.4, 0.58, 1],
+        marks: [0, 0.2, 0.44, 0.6, 1],
         step(g, cam) {
-          scenery.setDoor(smooth(0.13, 0.34, g));
-          const e = clamp01((g - 0.58) / 0.42);
+          scenery.setDoor(smooth(0.3, 0.46, g));
+          const e = clamp01((g - 0.6) / 0.4);
           setAmbience(1 - smooth(0.15, 0.9, e));
           showScenery({
             outdoor: e < 0.97,
@@ -1492,26 +1607,37 @@ export function createFloor(container, hooks) {
       if (on && view === "iso") {
         const from = orthoShot();
         leaveIso();
-        const spot = startSpot();
+        const spot = startSpot(),
+          out = outsideSpot(),
+          near = { ...out, z: out.z - 1.2, pitch: 0.1 };
         Object.assign(me, spot, { vx: 0, vz: 0, bob: 0, level: 0, lift: 0 });
         climb = null;
-        scenery.setDoor(1);
+        dropGoal();
+        rise = 0;
+        scenery.setDoor(0);
         applyShot(from);
         labels.domElement.classList.add("hide");
         setView("move");
+        // Out to the street first, the café's front rising into place, a moment to see it, then
+        // in through the doors.
         tween = {
           t0: now(),
-          dur: o.fast ? 0.01 : 2.4,
-          shots: [from, walkShot(spot)],
-          marks: [0, 1],
+          dur: o.fast ? 0.01 : 7,
+          shots: [from, walkShot(out), walkShot(near), walkShot(spot)],
+          marks: [0, 0.36, 0.62, 1],
+          paced: true,
           step(g, cam) {
-            setAmbience(WALK_AMBIENCE * smooth(0.1, 0.8, g));
-            showScenery({ outdoor: g > 0.2, sink: 1, overhead: underRoof(cam) });
+            setAmbience(WALK_AMBIENCE * smooth(0.03, 0.3, g));
+            showScenery({
+              outdoor: g > 0.04,
+              sink: 1 - smooth(0.04, 0.28, g),
+              overhead: underRoof(cam),
+            });
+            scenery.setDoor(smooth(0.5, 0.64, g));
           },
           done() {
-            // The front and side walls rise around the walker once inside.
-            rise = now();
-            showScenery({ outdoor: true, sink: 1, overhead: true });
+            scenery.setDoor(1);
+            showScenery({ outdoor: true, sink: 0, overhead: true });
             setAmbience(WALK_AMBIENCE);
             placeWalker();
             labels.domElement.classList.remove("hide");
@@ -1520,6 +1646,7 @@ export function createFloor(container, hooks) {
         };
       } else if (!on && view === "walk") {
         approach = null;
+        dropGoal();
         rise = 0;
         const from = perspShot(),
           a0 = ambience,

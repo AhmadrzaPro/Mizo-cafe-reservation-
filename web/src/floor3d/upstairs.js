@@ -3,7 +3,7 @@
 // there is booked; it is seen when walking and in the entrance, never in the floor plan.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { UPSTAIRS, upperPlan } from "./model.js";
+import { UPSTAIRS, upperPlan, upperSeats } from "./model.js";
 import { Kit, place, seated, seeded, standing } from "./people.js";
 import { FONT, canvasTexture, whenFont } from "./paint.js";
 import { fit } from "./surfaces.js";
@@ -345,7 +345,7 @@ export function upperFloor(layout, st, { M, S, rich, pendant, people, litWindow 
           turn + ry,
         );
     if (o.kind === "table") {
-      const tr = o.seats === 2 ? 0.45 : 0.62;
+      const { top: tr, chairs } = upperSeats(o);
       const t = new THREE.CylinderGeometry(tr, tr, 0.05, 32);
       t.translate(o.x, F + 0.755, o.z);
       tops.push(t);
@@ -360,13 +360,9 @@ export function upperFloor(layout, st, { M, S, rich, pendant, people, litWindow 
         place(o.x, F + 0.015, o.z),
       );
       const c = CHAIRS[Math.floor(r() * CHAIRS.length)];
-      for (let i = 0; i < o.seats; i++) {
-        const a = (i / o.seats) * TAU + (o.seats === 2 ? Math.PI / 2 : Math.PI / 4) + turn,
-          cr = tr + 0.42,
-          x = o.x + Math.cos(a) * cr,
-          z = o.z + Math.sin(a) * cr,
-          // Facing the table: +z turned towards the centre.
-          ry = Math.atan2(-Math.cos(a), -Math.sin(a));
+      for (const [i, { x, z, a }] of chairs.entries()) {
+        // Facing the table: +z turned towards the centre.
+        const ry = Math.atan2(-Math.cos(a), -Math.sin(a));
         chair(place(x, F, z, ry), c);
         if (o.busy && (i < 2 || r() < 0.7)) {
           guests.merge(seated(r, 0.49, 0.27), place(x, F + 0.49, z, ry));

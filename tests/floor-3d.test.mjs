@@ -12,7 +12,9 @@ import {
   nextName,
   overlaps,
   stairSpot,
+  tableParts,
   upperObstacles,
+  upperSeats,
   upperPlan,
   walkObstacles,
   walkTo,
@@ -206,4 +208,36 @@ test("upstairs, everything stands clear of the stairwell, its landing and each o
     );
     assert.ok(walkTo(layout, 0, 99, obs, 1).z <= d / 2 - WALKER_R, "no door upstairs");
   }
+});
+
+test("a walker bumps into each chair and table top, and passes between the chairs", () => {
+  const t = table("a", "round4", 0, 0),
+    layout = { room, items: [t] },
+    chair = tableParts(t)[1];
+  // Into a chair: stopped at its edge.
+  const p = walkTo(layout, chair.x, chair.z);
+  assert.ok(Math.hypot(p.x - chair.x, p.z - chair.z) >= chair.r + WALKER_R - 1e-9, "not into it");
+  // Between two chairs, clear of the top, there is room to stand.
+  assert.deepEqual(walkTo(layout, 1.45, 0), { x: 1.45, z: 0 });
+  // Turned with the table: a long table's chairs stand along its turned sides.
+  const long = { ...table("b", "long6", 0, 0), rot: 90 },
+    parts = tableParts(long);
+  assert.ok(
+    parts.some((c) => Math.abs(c.x) > 0.9 && Math.abs(c.z) < 0.1),
+    "a chair turned too",
+  );
+  for (const type of Object.keys(TYPES))
+    for (const c of tableParts(table("c", type, 2, -1)))
+      assert.ok(Math.hypot(c.x - 2, c.z + 1) < TYPES[type].r + 0.2, `${type} within its reach`);
+});
+
+test("upstairs, the chairs round each table are walked round too", () => {
+  const layout = { room, items: [] },
+    st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+    plan = upperPlan(layout, st),
+    obs = upperObstacles(plan, st),
+    t = /** @type {any} */ (plan.find((o) => o.kind === "table")),
+    c = upperSeats(t).chairs[0],
+    p = walkTo(layout, c.x, c.z, obs, 1);
+  assert.ok(Math.hypot(p.x - c.x, p.z - c.z) >= 0.3 + WALKER_R - 1e-9);
 });

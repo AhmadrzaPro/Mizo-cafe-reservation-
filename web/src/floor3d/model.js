@@ -199,12 +199,57 @@ export function walkObstacles(layout) {
   return out;
 }
 
+/**
+ * What a walker bumps into at a table: its top and each chair, or a booth's benches, as circles
+ * in the room; turned with the table. The same shapes engine.js draws.
+ * @param {FloorItem} it @returns {{ x: number, z: number, r: number }[]}
+ */
+export function tableParts(it) {
+  const seats = TYPES[it.type]?.seats || 4,
+    /** @type {[number, number, number][]} */
+    local = [];
+  if (it.type.startsWith("round")) {
+    const r = seats > 2 ? 0.75 : 0.55;
+    local.push([0, 0, r]);
+    for (let i = 0; i < seats; i++) {
+      const a = (i / seats) * Math.PI * 2 + (seats === 2 ? Math.PI / 2 : Math.PI / 4);
+      local.push([Math.cos(a) * (r + 0.45), Math.sin(a) * (r + 0.45), 0.32]);
+    }
+  } else if (it.type.startsWith("square")) {
+    for (const x of [-0.33, 0.33]) for (const z of [-0.33, 0.33]) local.push([x, z, 0.36]);
+    for (const [x, z] of [
+      [0, -1.05],
+      [0, 1.05],
+      [-1.05, 0],
+      [1.05, 0],
+    ])
+      local.push([x, z, 0.32]);
+  } else if (it.type.startsWith("long")) {
+    for (const x of [-1.1, -0.37, 0.37, 1.1]) local.push([x, 0, 0.6]);
+    for (const x of [-0.9, 0, 0.9]) local.push([x, -1, 0.32], [x, 1, 0.32]);
+  } else {
+    // A booth: the bench along one side, the end seats, and the table.
+    const len = seats > 4 ? 2.8 : 2,
+      off = (len + 0.6) / 2 + 0.1,
+      endW = len > 2 ? 2.3 : 1.7;
+    for (let z = -(len + 0.6) / 2 + 0.45; z <= (len + 0.6) / 2 - 0.44; z += 0.5)
+      local.push([-1.05, z, 0.5]);
+    for (let x = -endW / 2 + 0.38; x <= endW / 2 - 0.37; x += 0.45) {
+      local.push([x, off, 0.38]);
+      if (seats > 4) local.push([x, -off, 0.38]);
+    }
+    for (let z = -(len - 0.3) / 2 + 0.3; z <= (len - 0.3) / 2 - 0.29; z += 0.45)
+      local.push([0.2, z, 0.55]);
+  }
+  return local.map(([lx, lz, r]) => ({ ...toRoom(it, lx, lz), r }));
+}
+
 /** The ground floor's obstacles, before the stair finds its corner among them. @param {FloorLayout} layout */
 function groundObstacles(layout) {
   /** @type {{ x: number, z: number, r: number }[]} */
   const out = [];
   for (const it of layout.items) {
-    if (it.kind === "table") out.push({ x: it.x, z: it.z, r: (TYPES[it.type]?.r || 1.5) * 0.8 });
+    if (it.kind === "table") out.push(...tableParts(it));
     else if (it.type === "plant") out.push({ x: it.x, z: it.z, r: 0.55 });
     else if (it.type === "bar") {
       for (let s = -2.8; s <= 2.81; s += 0.7) out.push({ ...toRoom(it, s, 0.15), r: 0.75 });
@@ -378,6 +423,23 @@ export function upperPlan(layout, stair) {
   return out;
 }
 
+/**
+ * Where the chairs stand round a table upstairs, and how big its top is: upstairs.js draws them
+ * here, and a walker bumps into them.
+ * @param {Extract<UpperThing, { kind: "table" }>} o
+ * @returns {{ top: number, chairs: { x: number, z: number, a: number }[] }}
+ */
+export function upperSeats(o) {
+  const top = o.seats === 2 ? 0.45 : 0.62,
+    turn = (-o.rot * Math.PI) / 180,
+    chairs = [];
+  for (let i = 0; i < o.seats; i++) {
+    const a = (i / o.seats) * Math.PI * 2 + (o.seats === 2 ? Math.PI / 2 : Math.PI / 4) + turn;
+    chairs.push({ x: o.x + Math.cos(a) * (top + 0.42), z: o.z + Math.sin(a) * (top + 0.42), a });
+  }
+  return { top, chairs };
+}
+
 /** How far a thing upstairs reaches from its centre. @param {UpperThing} o */
 function reach(o) {
   if (o.kind === "table") return o.seats === 2 ? 0.9 : 1.15;
@@ -385,13 +447,30 @@ function reach(o) {
 }
 
 /**
- * What a walker bumps into upstairs: the railing round the stairwell, and every thing there; the
- * bookcase as a row of circles along its wall.
+ * What a walker bumps into upstairs: the railing round the stairwell, each table and chair, the
+ * lounge's sofa and chairs, plants, and the bookcase as a row of circles along its wall.
  * @param {UpperThing[]} plan @param {{ x: number, z: number }} stair
  */
 export function upperObstacles(plan, stair) {
   const out = [{ x: stair.x, z: stair.z, r: UPSTAIRS.stairR + 0.12 }];
   for (const o of plan) {
+    if (o.kind === "table") {
+      const { top, chairs } = upperSeats(o);
+      out.push({ x: o.x, z: o.z, r: top }, ...chairs.map((c) => ({ x: c.x, z: c.z, r: 0.3 })));
+      continue;
+    }
+    if (o.kind === "lounge") {
+      // The sofa, a chair either side and the low table, turned with the lounge.
+      const turn = (-o.rot * Math.PI) / 180,
+        at = (lx, lz, r) => ({
+          x: o.x + Math.cos(turn) * lx + Math.sin(turn) * lz,
+          z: o.z - Math.sin(turn) * lx + Math.cos(turn) * lz,
+          r,
+        });
+      out.push(at(-0.75, 1, 0.5), at(0, 1, 0.5), at(0.75, 1, 0.5));
+      out.push(at(-1.45, -0.15, 0.45), at(1.45, -0.15, 0.45), at(0, 0, 0.5));
+      continue;
+    }
     if (o.kind !== "shelf") {
       out.push({ x: o.x, z: o.z, r: reach(o) * 0.85 });
       continue;
