@@ -1461,13 +1461,15 @@ export function createFloor(container, hooks) {
     if (stopped) return;
     frame = requestAnimationFrame(tick);
     const t = now(),
-      dt = Math.min(0.05, t - lastFrame);
+      // A slow frame is walked in short steps, so a weak device walks as fast, not slower.
+      gap = Math.min(0.25, t - lastFrame);
     lastFrame = t;
     if (tween) {
       runTween();
       invalid = true;
     } else if (view === "walk") {
-      walkStep(dt);
+      for (let left = gap; left > 1e-4 && view === "walk"; left -= 0.05)
+        walkStep(Math.min(0.05, left));
       if (rise) {
         const k = smooth(0, 1, (t - rise) / 1.1);
         showScenery({ outdoor: true, sink: 1 - k, overhead: true });

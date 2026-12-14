@@ -45,6 +45,8 @@ test("customers walk through the café in first person and pick a table there", 
   request,
   isMobile,
 }) => {
+  // The walk in through the door alone takes 7 seconds, and the way back to the plan more.
+  test.setTimeout(60_000);
   const cafe = await createCafe(request);
   await enter(page, cafe);
   await page.locator("#floorWalk").click();
