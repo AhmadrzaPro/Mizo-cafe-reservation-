@@ -1217,17 +1217,17 @@ body[data-mode="cafe"] > main {
 .floor-app.rolling .intro-title small {
   animation:
     introIn 1s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards,
-    introOut 0.9s 3.1s ease forwards;
+    introOut 0.9s 4.3s ease forwards;
 }
 .floor-app.rolling .intro-title h2 {
   animation:
     introName 1.5s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards,
-    introOut 0.9s 3.2s ease forwards;
+    introOut 0.9s 4.4s ease forwards;
 }
 .floor-app.rolling .intro-title p {
   animation:
     introIn 1s 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards,
-    introOut 0.9s 3s ease forwards;
+    introOut 0.9s 4.2s ease forwards;
 }
 @keyframes introIn {
   from {

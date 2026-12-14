@@ -4,12 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DOOR_HALF,
+  UPSTAIRS,
   WALKER_R,
   clampPos,
   exportLayout,
   fits,
   nextName,
   overlaps,
+  stairSpot,
+  tableParts,
+  upperObstacles,
+  upperSeats,
+  upperPlan,
   walkObstacles,
   walkTo,
   zoneOf,
@@ -141,4 +147,97 @@ test("a bar blocks its whole length, turned with it", () => {
   bar.rot = 90;
   assert.ok(Math.abs(walkTo(layout, 0, 2.5).x) > 0.5, "turned a quarter");
   assert.equal(walkTo(layout, 2.5, 0).z, 0, "free beside a turned bar");
+});
+
+test("the spiral stair finds a free corner of the hall, with room to step on", () => {
+  const items = [
+    table("a", "round4", -9.5, -5.5),
+    table("b", "long6", 0, -5),
+    table("c", "round2", 9, -5.5),
+    { kind: "decor", type: "bar", x: 3, z: 2, rot: 0 },
+  ];
+  const layout = { room, items },
+    st = stairSpot(layout);
+  assert.ok(st, "a hall this size has one");
+  const R = UPSTAIRS.stairR;
+  assert.ok(Math.abs(st.x) <= room.w / 2 - R && Math.abs(st.z) <= room.d / 2 - R, "inside");
+  // Clear of every table and the bar, and the spot in front of it free to stand on.
+  const others = walkObstacles(layout).slice(0, -1),
+    land = { x: st.x + Math.cos(st.a) * (R + 0.75), z: st.z + Math.sin(st.a) * (R + 0.75) };
+  for (const o of others) {
+    assert.ok(Math.hypot(st.x - o.x, st.z - o.z) >= o.r + R, "clear of what stands there");
+    assert.ok(Math.hypot(land.x - o.x, land.z - o.z) >= o.r + WALKER_R, "a free landing");
+  }
+  // It is walked round downstairs like anything else, and the same layout gives the same spot.
+  assert.deepEqual(walkObstacles(layout).at(-1), { x: st.x, z: st.z, r: R });
+  assert.deepEqual(stairSpot(layout), st);
+  // A hall too small, or one with no free spot, has no upper floor.
+  assert.equal(stairSpot({ room: { w: 6, d: 5, terrace: 0 }, items: [] }), null);
+  const full = [];
+  for (let x = -11; x <= 11; x += 2.2)
+    for (let z = -7; z <= 5; z += 2.2) full.push(table(`${x},${z}`, "round2", x, z));
+  assert.equal(stairSpot({ room, items: full }), null);
+});
+
+test("upstairs, everything stands clear of the stairwell, its landing and each other", () => {
+  for (const layout of [
+    { room, items: [] },
+    { room: { w: 16, d: 11, terrace: 0 }, items: [table("a", "round4", -6, -3.5)] },
+  ]) {
+    const st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+      plan = upperPlan(layout, st),
+      { w, d } = layout.room;
+    assert.ok(
+      plan.some((o) => o.kind === "table" && o.busy),
+      "a busy upper floor",
+    );
+    assert.deepEqual(upperPlan(layout, st), plan, "the same every time");
+    for (const o of plan) {
+      assert.ok(Math.abs(o.x) < w / 2 && Math.abs(o.z) < d / 2, `${o.kind} inside`);
+      assert.ok(
+        Math.hypot(o.x - st.x, o.z - st.z) > UPSTAIRS.stairR + 1,
+        `${o.kind} off the stair`,
+      );
+    }
+    // The railing round the stairwell is walked round, and the front is a wall up here.
+    const obs = upperObstacles(plan, st),
+      at = walkTo(layout, st.x, st.z + 0.01, obs, 1);
+    assert.ok(
+      Math.hypot(at.x - st.x, at.z - st.z) >= UPSTAIRS.stairR + WALKER_R,
+      "not into the well",
+    );
+    assert.ok(walkTo(layout, 0, 99, obs, 1).z <= d / 2 - WALKER_R, "no door upstairs");
+  }
+});
+
+test("a walker bumps into each chair and table top, and passes between the chairs", () => {
+  const t = table("a", "round4", 0, 0),
+    layout = { room, items: [t] },
+    chair = tableParts(t)[1];
+  // Into a chair: stopped at its edge.
+  const p = walkTo(layout, chair.x, chair.z);
+  assert.ok(Math.hypot(p.x - chair.x, p.z - chair.z) >= chair.r + WALKER_R - 1e-9, "not into it");
+  // Between two chairs, clear of the top, there is room to stand.
+  assert.deepEqual(walkTo(layout, 1.45, 0), { x: 1.45, z: 0 });
+  // Turned with the table: a long table's chairs stand along its turned sides.
+  const long = { ...table("b", "long6", 0, 0), rot: 90 },
+    parts = tableParts(long);
+  assert.ok(
+    parts.some((c) => Math.abs(c.x) > 0.9 && Math.abs(c.z) < 0.1),
+    "a chair turned too",
+  );
+  for (const type of Object.keys(TYPES))
+    for (const c of tableParts(table("c", type, 2, -1)))
+      assert.ok(Math.hypot(c.x - 2, c.z + 1) < TYPES[type].r + 0.2, `${type} within its reach`);
+});
+
+test("upstairs, the chairs round each table are walked round too", () => {
+  const layout = { room, items: [] },
+    st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+    plan = upperPlan(layout, st),
+    obs = upperObstacles(plan, st),
+    t = /** @type {any} */ (plan.find((o) => o.kind === "table")),
+    c = upperSeats(t).chairs[0],
+    p = walkTo(layout, c.x, c.z, obs, 1);
+  assert.ok(Math.hypot(p.x - c.x, p.z - c.z) >= 0.3 + WALKER_R - 1e-9);
 });

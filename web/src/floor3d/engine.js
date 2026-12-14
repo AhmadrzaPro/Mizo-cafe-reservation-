@@ -7,14 +7,48 @@
 // walls sink away; and walking, in first person, where tapping a table walks up to it and books it
 // in the same panel. A perspective camera shoots both, and hands over to the orthographic one with
 // a dolly zoom, so the switch cannot be seen.
+//
+// With a GPU the café is drawn rich (surfaces.js, a room's reflected light, soft shadows and shade);
+// without one it keeps plain colours, so a software renderer draws no more than it did.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { TYPES, clampPos, seatsOf, snap, walkObstacles, walkTo, zoneOf } from "./model.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import {
+  TYPES,
+  UPSTAIRS,
+  WALKER_R,
+  backBarFits,
+  clampPos,
+  seatsOf,
+  snap,
+  stairSpot,
+  upperObstacles,
+  upperPlan,
+  walkObstacles,
+  walkTo,
+  zoneOf,
+} from "./model.js";
+import { barDressing } from "./interior.js";
 import { createScenery } from "./scenery.js";
+import { createSurfaces, fit } from "./surfaces.js";
 import { createWalker } from "./walker.js";
+import { stairPath } from "./upstairs.js";
+import { Kit, hashOf, peopleMaterial, place, seated, seeded, standing } from "./people.js";
 
 const fa = (n) => Number(n).toLocaleString("fa-IR");
+/**
+ * A white-on-clear mask drawn on a small canvas, for patches of shade.
+ * @param {(g: CanvasRenderingContext2D, n: number) => void} paint
+ */
+function shadeTexture(paint, n = 128) {
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  paint(g, n);
+  return new THREE.CanvasTexture(c);
+}
 const ISO = new THREE.Vector3(26, 26, 26),
   TOP = new THREE.Vector3(0, 45, 0.01);
 const EYE = 1.62,
@@ -66,7 +100,7 @@ function blendShot(a, b, t) {
 /**
  * @typedef {import("./model.js").FloorItem & { group?: THREE.Group, mats?: THREE.Material[],
  *   ringMat?: THREE.MeshBasicMaterial, glowMat?: THREE.MeshBasicMaterial, label?: HTMLElement,
- *   y0?: number, pulse?: boolean }} SceneItem
+ *   y0?: number, pulse?: boolean, party?: THREE.Mesh }} SceneItem
  */
 
 /** @typedef {"iso" | "intro" | "move" | "walk"} View */
@@ -79,8 +113,11 @@ export function createFloor(container, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // A film-like response to light: bright lamps roll off softly instead of clipping flat.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
   // Without a GPU (a software renderer), shadows and a high pixel ratio cost too much: drop them.
   const gl = renderer.getContext(),
     info = gl.getExtension("WEBGL_debug_renderer_info"),
@@ -104,6 +141,12 @@ export function createFloor(container, hooks) {
     renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1);
   }
+  /**
+   * With a GPU the café is drawn rich: real surfaces (wood, parquet, plaster, fabric, marble,
+   * brick, stone) and the light of a room reflected in them. Without one it keeps plain colours.
+   */
+  const rich = !software;
+  if (!rich) renderer.toneMapping = THREE.NoToneMapping;
   container.appendChild(renderer.domElement);
   const labels = new CSS2DRenderer();
   Object.assign(labels.domElement.style, { position: "absolute", top: "0", left: "0" });
@@ -133,6 +176,10 @@ export function createFloor(container, hooks) {
   let active = camera;
   /** @type {View} */
   let view = "iso";
+  /** How strongly the floor shows tables' states: less when walking among them. */
+  const statusK = () => (view === "walk" ? 0.4 : 1);
+  /** The last colouring, repainted when the view changes. @type {((item: SceneItem) => any) | null} */
+  let lastStyle = null;
   const frust = () => {
     const { w, h } = size(),
       span = Math.max(layout.room.w, layout.room.d + layout.room.terrace) + 6;
@@ -165,6 +212,20 @@ export function createFloor(container, hooks) {
 
   const hemi = new THREE.HemisphereLight("#fff8f0", "#d9c8b5", 1.5);
   scene.add(hemi);
+  // Rich: the soft light and reflections of a bright room fall on every surface, so the sky light
+  // only tints. A shadowed corner then still shows its wood, and varnish and metal shine.
+  /** @type {THREE.Texture | null} */
+  let envMap = null;
+  if (rich) {
+    const pmrem = new THREE.PMREMGenerator(renderer),
+      room = new RoomEnvironment();
+    envMap = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    scene.environment = envMap;
+  }
+  const HEMI = rich ? [0.55, 0.25] : [1.5, 0.55],
+    ENV = [0.55, 0.22];
   const sun = new THREE.DirectionalLight("#fff3e3", 2.0);
   sun.position.set(14, 26, 10);
   sun.castShadow = true;
@@ -178,10 +239,13 @@ export function createFloor(container, hooks) {
     far: 90,
   });
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  // Soft-edged shadows, as from a sky rather than a point.
+  sun.shadow.radius = 4;
   scene.add(sun);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 700),
-    new THREE.MeshStandardMaterial({ color: "#ebe2d8", roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: "#ebe2d8", roughness: 0.9, envMapIntensity: 0.4 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -189,7 +253,18 @@ export function createFloor(container, hooks) {
 
   /** @param {THREE.ColorRepresentation} c @param {object} [o] */
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
-  const scenery = createScenery(scene, M);
+  const surfaces = createSurfaces({
+    rich,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+    onReady: () => invalidate(),
+  });
+  /**
+   * A material of a real surface, tinted by its colour; the surface's map gives the roughness.
+   * @param {import("./surfaces.js").Kind} kind @param {THREE.ColorRepresentation} c @param {object} [o]
+   */
+  const S = (kind, c, o = {}) =>
+    surfaces.material(kind, { color: c, roughness: rich ? 1 : 0.8, ...o });
+  const scenery = createScenery(scene, M, S, { rich });
   let sceneryStale = true;
   /** The lamps over the tables, shown with the ceiling. @type {THREE.Object3D[]} */
   let pendants = [];
@@ -206,7 +281,8 @@ export function createFloor(container, hooks) {
   /** @param {number} a */
   function setAmbience(a) {
     ambience = a;
-    hemi.intensity = 1.5 + (0.55 - 1.5) * a;
+    hemi.intensity = HEMI[0] + (HEMI[1] - HEMI[0]) * a;
+    scene.environmentIntensity = ENV[0] + (ENV[1] - ENV[0]) * a;
     hemi.color.lerpColors(LIGHT.hemiSky[0], LIGHT.hemiSky[1], a);
     hemi.groundColor.lerpColors(LIGHT.hemiGround[0], LIGHT.hemiGround[1], a);
     sun.intensity = 2 + (0.55 - 2) * a;
@@ -240,7 +316,7 @@ export function createFloor(container, hooks) {
   }
   /** @param {THREE.Group} g @param {THREE.Material} mat */
   function box(g, w, h, d, x, y, z, mat, cast = true) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(fit(new THREE.BoxGeometry(w, h, d), mat), mat);
     m.position.set(x, y, z);
     m.castShadow = cast;
     m.receiveShadow = true;
@@ -258,6 +334,69 @@ export function createFloor(container, hooks) {
     g.add(o);
   }
 
+  // Contact shade: the dark patch a table or a plant holds over the floor, and the dusk where floor
+  // meets wall. Light the room's own things block, which plain lighting misses, and which keeps
+  // them from looking pasted on the floor.
+  const shadeTex = {
+    round: shadeTexture((g, n) => {
+      const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      grad.addColorStop(0, "#fff");
+      grad.addColorStop(0.45, "rgba(255,255,255,0.75)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, n, n);
+    }),
+    square: shadeTexture((g, n) => {
+      g.filter = `blur(${n / 10}px)`;
+      g.fillStyle = "#fff";
+      g.fillRect(n * 0.22, n * 0.22, n * 0.56, n * 0.56);
+    }),
+    edge: shadeTexture((g, n) => {
+      const grad = g.createLinearGradient(0, 0, 0, n);
+      grad.addColorStop(0, "#fff");
+      grad.addColorStop(0.3, "rgba(255,255,255,0.45)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, n, n);
+    }),
+  };
+  /**
+   * A patch of shade, flat on the floor unless `geo` is turned otherwise.
+   * @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {keyof typeof shadeTex} kind
+   */
+  function shade(g, geo, kind, strength, x, y, z) {
+    // Without a GPU every see-through layer costs its whole area again: the plain look goes without.
+    if (!rich) {
+      geo.dispose();
+      return null;
+    }
+    const m = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: "#1d130c",
+        alphaMap: shadeTex[kind],
+        transparent: true,
+        opacity: strength,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    m.position.set(x, y, z);
+    m.renderOrder = -1;
+    g.add(m);
+    return m;
+  }
+  /** Shade lying on the floor, `w` by `d`. */
+  const floorShade = (g, w, d, kind, strength, x, y, z) =>
+    shade(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), kind, strength, x, y, z);
+
+  /**
+   * A box with softened edges, as furniture has; a plain box without a GPU, where every extra
+   * vertex counts.
+   */
+  const roundedBox = (w, h, d, segments, radius) =>
+    rich ? new RoundedBoxGeometry(w, h, d, segments, radius) : new THREE.BoxGeometry(w, h, d);
+
   /** @type {THREE.Group | null} */
   let roomG = null;
   /** @type {THREE.GridHelper | null} */
@@ -270,12 +409,46 @@ export function createFloor(container, hooks) {
     const g = (roomG = new THREE.Group());
     scene.add(g);
     const { w, d, terrace } = layout.room;
-    box(g, w + 0.4, 0.2, d + 0.4, 0, 0.1, 0, M("#d9b48c"), false);
-    for (let x = -w / 2; x < w / 2; x += 1.2)
-      box(g, 0.03, 0.01, d + 0.2, x, 0.205, 0, M("#c49a6f"), false);
-    const wallM = M("#f7f1ea");
+    box(g, w + 0.4, 0.2, d + 0.4, 0, 0.1, 0, rich ? S("parquet", "#c79f7b") : M("#d9b48c"), false);
+    if (!rich)
+      for (let x = -w / 2; x < w / 2; x += 1.2)
+        box(g, 0.03, 0.01, d + 0.2, x, 0.205, 0, M("#c49a6f"), false);
+    const wallM = S("plaster", "#f7f1ea");
     box(g, w + 0.4, 3.2, 0.3, 0, 1.7, -d / 2 - 0.2, wallM);
     box(g, 0.3, 3.2, d + 0.6, -w / 2 - 0.2, 1.7, 0, wallM);
+    // Skirting along the walls, and the dusk where they meet the floor.
+    const skirtM = S("wood", "#5e3f2b");
+    box(g, w + 0.1, 0.12, 0.04, 0, 0.26, -d / 2 - 0.03, skirtM, false);
+    box(g, 0.04, 0.12, d + 0.1, -w / 2 - 0.03, 0.26, 0, skirtM, false);
+    const ao = 0.3;
+    floorShade(g, w, 1.1, "edge", ao, 0, 0.203, -d / 2 + 0.5);
+    shade(
+      g,
+      new THREE.PlaneGeometry(d, 1.1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),
+      "edge",
+      ao,
+      -w / 2 + 0.5,
+      0.203,
+      0,
+    );
+    shade(
+      g,
+      new THREE.PlaneGeometry(w, 0.9).rotateZ(Math.PI),
+      "edge",
+      ao * 0.6,
+      0,
+      0.65,
+      -d / 2 - 0.045,
+    );
+    shade(
+      g,
+      new THREE.PlaneGeometry(d, 0.9).rotateZ(Math.PI).rotateY(Math.PI / 2),
+      "edge",
+      ao * 0.6,
+      -w / 2 - 0.045,
+      0.65,
+      0,
+    );
     const glass = new THREE.MeshStandardMaterial({
       color: "#bcd7e6",
       roughness: 0.1,
@@ -287,14 +460,35 @@ export function createFloor(container, hooks) {
     for (let i = 0; i < nWin; i++) {
       const x = -w / 2 + (i + 0.5) * (w / nWin) - 1;
       box(g, 3, 1.6, 0.05, x, 1.9, -d / 2 - 0.03, glass, false);
-      box(g, 3.2, 0.12, 0.2, x, 1.05, -d / 2 + 0.02, M("#8a5a36"));
+      box(g, 3.2, 0.12, 0.2, x, 1.05, -d / 2 + 0.02, S("wood", "#8a5a36"));
     }
     if (terrace > 0) {
-      box(g, w + 0.4, 0.14, terrace + 0.6, 0, 0.07, d / 2 + terrace / 2 + 0.3, M("#e3dbd1"), false);
-      for (let x = -w / 2; x <= w / 2; x += 2)
-        box(g, 0.04, 0.01, terrace + 0.4, x, 0.145, d / 2 + terrace / 2 + 0.3, M("#d3c8bb"), false);
+      box(
+        g,
+        w + 0.4,
+        0.14,
+        terrace + 0.6,
+        0,
+        0.07,
+        d / 2 + terrace / 2 + 0.3,
+        rich ? S("stone", "#e0d8cd") : M("#e3dbd1"),
+        false,
+      );
+      if (!rich)
+        for (let x = -w / 2; x <= w / 2; x += 2)
+          box(
+            g,
+            0.04,
+            0.01,
+            terrace + 0.4,
+            x,
+            0.145,
+            d / 2 + terrace / 2 + 0.3,
+            M("#d3c8bb"),
+            false,
+          );
       const half = (w - 3) / 2,
-        lowM = M("#efe6dc"),
+        lowM = S("plaster", "#efe6dc"),
         gl = new THREE.MeshStandardMaterial({
           color: "#d6e6ee",
           transparent: true,
@@ -307,8 +501,14 @@ export function createFloor(container, hooks) {
         box(g, half, 1.6, 0.05, cx, 1.6, d / 2 + 0.2, gl, false);
       });
       for (let x = -w / 2 + 1; x <= w / 2 - 1; x += 2.2) {
-        box(g, 1.6, 0.5, 0.5, x, 0.4, d / 2 + terrace + 0.3, M("#a07a58"));
-        const hedge = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), M("#5aa66e"));
+        // A way in from the street, in line with the door.
+        if (Math.abs(x) < 1.4) continue;
+        box(g, 1.6, 0.5, 0.5, x, 0.4, d / 2 + terrace + 0.3, S("wood", "#8d6a4c"));
+        const hedge = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 12, 10),
+          M("#4d7f55", { roughness: 0.9 }),
+        );
+        hedge.castShadow = true;
         hedge.position.set(x, 0.8, d / 2 + terrace + 0.3);
         hedge.scale.set(1.6, 0.7, 0.9);
         g.add(hedge);
@@ -332,7 +532,7 @@ export function createFloor(container, hooks) {
   const pickables = [];
   /** @param {SceneItem} it @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {THREE.Material} m */
   function part(it, g, geo, m, x, y, z, ry = 0) {
-    const o = new THREE.Mesh(geo, m);
+    const o = new THREE.Mesh(fit(geo, m), m);
     o.position.set(x, y, z);
     o.rotation.y = ry;
     o.castShadow = true;
@@ -349,27 +549,79 @@ export function createFloor(container, hooks) {
     g.rotation.y = (-it.rot * Math.PI) / 180;
     it.group = g;
     it.mats = [];
-    const mat = (c) => {
-      const m = M(c, { transparent: true });
+    /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
+    const mat = (c, kind, o = {}) => {
+      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
       it.mats?.push(m);
       return m;
     };
+    const metal = mat("#2b2622", undefined, { metalness: 0.75, roughness: 0.35 });
     if (it.type === "vip") {
       const w = it.w || 6,
         d = it.d || 6;
-      part(it, g, new THREE.BoxGeometry(w, 0.14, d), mat("#7d5236"), 0, 0.27, 0);
-      part(it, g, new THREE.BoxGeometry(w - 1, 0.02, d - 1.2), mat("#b0473f"), 0, 0.35, 0);
+      part(it, g, roundedBox(w, 0.14, d, 2, 0.04), mat("#7d5236", "wood"), 0, 0.27, 0);
+      part(
+        it,
+        g,
+        new THREE.BoxGeometry(w - 1, 0.02, d - 1.2),
+        mat("#8e3b34", "fabric"),
+        0,
+        0.35,
+        0,
+      );
       zlabel(g, "VIP", 0, d / 2 + 0.5);
     } else if (it.type === "bar") {
-      part(it, g, new THREE.BoxGeometry(6.4, 1.1, 1.1), mat("#5b3a26"), 0, 0.75, 0);
-      part(it, g, new THREE.BoxGeometry(6.6, 0.08, 1.3), mat("#e8e0d6"), 0, 1.34, 0);
-      part(it, g, new THREE.BoxGeometry(1, 0.7, 0.6), mat("#c9ccd1"), 1.6, 1.73, -0.1);
+      floorShade(g, 7.6, 2.6, "square", 0.32, 0, 0.215, 0.1);
+      part(it, g, new THREE.BoxGeometry(6.4, 1.1, 1.1), mat("#5b3a26", "wood"), 0, 0.75, 0);
+      part(
+        it,
+        g,
+        roundedBox(6.6, 0.08, 1.3, 2, 0.03),
+        mat("#ece6de", "marble", { roughness: rich ? 1 : 0.3 }),
+        0,
+        1.34,
+        0,
+      );
+      part(
+        it,
+        g,
+        roundedBox(1, 0.7, 0.6, 2, 0.06),
+        mat(
+          "#e3e6ea",
+          undefined,
+          rich
+            ? { metalness: 0.65, roughness: 0.28, envMapIntensity: 2 }
+            : { metalness: 0.3, roughness: 0.3 },
+        ),
+        1.6,
+        1.73,
+        -0.1,
+      );
+      // The barista, behind the counter by the coffee machine.
+      const barista = new THREE.Mesh(
+        standing(seeded(hashOf(`bar${it.x},${it.z}`)), { apron: "#3b2a20" }).geometry(),
+        peopleMaterial(),
+      );
+      barista.position.set(0.9, 0.21, -0.85);
+      barista.castShadow = true;
+      g.add(barista);
+      // The pastry case, and the back counter with its shelves where there is room for them.
+      g.add(
+        barDressing({
+          M,
+          S,
+          rich,
+          backBar: backBarFits(layout, it),
+          seed: hashOf(`${it.x},${it.z}`),
+        }),
+      );
+      const leather = mat("#3a2a20", undefined, { roughness: 0.55 });
       for (let i = 0; i < 4; i++) {
         part(
           it,
           g,
-          new THREE.CylinderGeometry(0.25, 0.25, 0.1, 16),
-          mat("#3a2a20"),
+          new THREE.CylinderGeometry(0.25, 0.25, 0.1, 24),
+          leather,
           -2.2 + i * 1.5,
           0.95,
           1,
@@ -377,20 +629,52 @@ export function createFloor(container, hooks) {
         part(
           it,
           g,
-          new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8),
-          mat("#3a2a20"),
+          new THREE.CylinderGeometry(0.04, 0.04, 0.8, 10),
+          metal,
           -2.2 + i * 1.5,
           0.55,
           1,
         );
+        if (rich)
+          part(
+            it,
+            g,
+            new THREE.TorusGeometry(0.18, 0.015, 6, 24).rotateX(Math.PI / 2),
+            metal,
+            -2.2 + i * 1.5,
+            0.45,
+            1,
+          );
       }
     } else {
-      part(it, g, new THREE.CylinderGeometry(0.32, 0.25, 0.5, 14), mat("#c8a27c"), 0, 0.45, 0);
-      part(it, g, new THREE.SphereGeometry(0.55, 12, 10), mat("#4f9a62"), 0, 1.05, 0).scale.y = 1.3;
+      floorShade(g, 1.5, 1.5, "round", 0.4, 0, 0.215, 0);
+      part(
+        it,
+        g,
+        new THREE.CylinderGeometry(0.32, 0.25, 0.5, 24),
+        mat("#b9825f", "plaster"),
+        0,
+        0.45,
+        0,
+      );
+      part(
+        it,
+        g,
+        new THREE.SphereGeometry(0.55, 16, 12),
+        mat("#4d7f55", undefined, { roughness: 0.9 }),
+        0,
+        1.05,
+        0,
+      ).scale.y = 1.3;
     }
     const r =
       it.type === "vip" ? Math.max(it.w || 6, it.d || 6) / 2 + 0.3 : it.type === "bar" ? 3.6 : 0.8;
-    it.ringMat = new THREE.MeshBasicMaterial({ color: "#7a4b2a", transparent: true, opacity: 0 });
+    it.ringMat = new THREE.MeshBasicMaterial({
+      color: "#7a4b2a",
+      transparent: true,
+      opacity: 0,
+      toneMapped: false,
+    });
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.12, r, 48), it.ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.4;
@@ -405,15 +689,16 @@ export function createFloor(container, hooks) {
     t.mats = [];
     const zn = zoneOf(layout, t),
       seats = seatsOf(t);
-    const mat = (c) => {
-      const m = M(c, { transparent: true });
+    /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
+    const mat = (c, kind, o = {}) => {
+      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
       t.mats?.push(m);
       return m;
     };
     const y0 = zn === "vip" ? 0.35 : zn === "terrace" ? 0.14 : 0.21;
-    const wood = mat("#a8714a"),
-      dark = mat("#3d2c22"),
-      seat = mat(zn === "vip" ? "#5a3d6b" : zn === "terrace" ? "#e9e2d6" : "#d7c3ad");
+    const wood = mat("#a06c47", "wood"),
+      dark = mat("#2b2622", undefined, { metalness: 0.7, roughness: 0.35 }),
+      seat = mat(zn === "vip" ? "#4f3560" : zn === "terrace" ? "#e4dccf" : "#c8a888", "fabric");
     const shape = t.type.replace(/\d/g, "");
     let ringGeo, glowGeo;
     if (shape === "round") {
@@ -440,28 +725,54 @@ export function createFloor(container, hooks) {
       ringGeo = new THREE.ShapeGeometry(s);
       glowGeo = new THREE.PlaneGeometry(w - 0.2, d - 0.2);
     }
-    t.ringMat = new THREE.MeshBasicMaterial({ color: "#2fb87b", transparent: true, opacity: 0.9 });
+    t.ringMat = new THREE.MeshBasicMaterial({
+      color: "#2fb87b",
+      transparent: true,
+      opacity: 0.9,
+      toneMapped: false,
+    });
     const ring = new THREE.Mesh(ringGeo, t.ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = y0 + 0.02;
     g.add(ring);
-    t.glowMat = new THREE.MeshBasicMaterial({ color: "#2fb87b", transparent: true, opacity: 0.12 });
+    t.glowMat = new THREE.MeshBasicMaterial({
+      color: "#2fb87b",
+      transparent: true,
+      opacity: 0.12,
+      toneMapped: false,
+    });
     const glow = new THREE.Mesh(glowGeo, t.glowMat);
     glow.rotation.x = -Math.PI / 2;
     glow.position.y = y0 + 0.015;
     g.add(glow);
     /** @param {THREE.BufferGeometry} geo @param {THREE.Material} m */
     const P = (geo, m, x, y, z, ry = 0) => part(t, g, geo, m, x, y0 + y, z, ry);
+    /** Where guests sit: the seat's centre, its turn, and the seat's and table's heights. */
+    /** @type {{ x: number, z: number, ry: number, seat: number, table: number }[]} */
+    const places = [];
     const chair = (x, z, ry) => {
-      P(new THREE.BoxGeometry(0.55, 0.08, 0.55), seat, x, 0.48, z, ry);
+      places.push({ x, z, ry, seat: 0.53, table: 0.25 });
+      P(roundedBox(0.55, 0.1, 0.55, 2, 0.04), seat, x, 0.48, z, ry);
       const b = new THREE.Vector3(0, 0, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
-      P(new THREE.BoxGeometry(0.55, 0.55, 0.07), seat, x + b.x, 0.78, z + b.z, ry);
-      P(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6), dark, x, 0.23, z, 0);
+      P(roundedBox(0.55, 0.55, 0.08, 2, 0.035), seat, x + b.x, 0.78, z + b.z, ry);
+      P(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 10), dark, x, 0.23, z, 0);
+      if (rich) P(new THREE.CylinderGeometry(0.2, 0.22, 0.02, 20), dark, x, 0.01, z, 0);
     };
+    // The shade of the whole set on the floor.
+    const strength = 0.26;
+    if (shape === "round") {
+      const r = seats > 2 ? 1.55 : 1.25;
+      floorShade(g, r * 2.3, r * 2.3, "round", strength, 0, y0 + 0.004, 0);
+    } else {
+      const w = shape === "long" ? 3.9 : shape === "booth" ? 3.4 : 2.7,
+        d = shape === "long" ? 2.6 : shape === "booth" ? (seats > 4 ? 3.8 : 3) : 2.7;
+      floorShade(g, w * 1.25, d * 1.25, "square", strength, 0, y0 + 0.004, 0);
+    }
     if (shape === "round") {
       const r = seats > 2 ? 0.75 : 0.55;
-      P(new THREE.CylinderGeometry(r, r, 0.07, 32), wood, 0, 0.78, 0);
-      P(new THREE.CylinderGeometry(0.07, 0.2, 0.75, 10), dark, 0, 0.38, 0);
+      P(new THREE.CylinderGeometry(r, r, 0.06, 48), wood, 0, 0.78, 0);
+      P(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 12), dark, 0, 0.39, 0);
+      if (rich) P(new THREE.CylinderGeometry(0.28, 0.32, 0.04, 24), dark, 0, 0.02, 0);
       for (let i = 0; i < seats; i++) {
         const a = (i / seats) * Math.PI * 2 + (seats === 2 ? Math.PI / 2 : Math.PI / 4),
           cr = r + 0.45;
@@ -469,10 +780,16 @@ export function createFloor(container, hooks) {
       }
       if (zn === "terrace" && seats > 2) {
         P(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 8), dark, 0, 1.6, 0);
-        P(new THREE.ConeGeometry(1.7, 0.6, 8), mat("#f2e8d8"), 0, 2.8, 0);
+        P(
+          new THREE.ConeGeometry(1.7, 0.6, 16, 1, true),
+          mat("#efe5d4", "fabric", { side: THREE.DoubleSide }),
+          0,
+          2.8,
+          0,
+        );
       }
     } else if (shape === "square") {
-      P(new THREE.BoxGeometry(1.3, 0.07, 1.3), wood, 0, 0.78, 0);
+      P(roundedBox(1.3, 0.06, 1.3, 2, 0.025), wood, 0, 0.78, 0);
       [
         [-0.5, -0.5],
         [0.5, -0.5],
@@ -484,7 +801,7 @@ export function createFloor(container, hooks) {
       chair(-1.05, 0, Math.PI / 2);
       chair(1.05, 0, -Math.PI / 2);
     } else if (shape === "long") {
-      P(new THREE.BoxGeometry(2.8, 0.07, 1.2), wood, 0, 0.78, 0);
+      P(roundedBox(2.8, 0.06, 1.2, 2, 0.025), wood, 0, 0.78, 0);
       [
         [-1.3, -0.5],
         [1.3, -0.5],
@@ -498,12 +815,56 @@ export function createFloor(container, hooks) {
     } else {
       const len = seats > 4 ? 2.8 : 2,
         off = (len + 0.6) / 2 + 0.1;
-      P(new THREE.BoxGeometry(1.1, 0.07, len - 0.3), wood, 0.2, 0.74, 0);
+      P(roundedBox(1.1, 0.06, len - 0.3, 2, 0.025), wood, 0.2, 0.74, 0);
+      const along = len > 2 ? [-0.5, 0.5] : [-0.35, 0.35];
+      for (const z of along)
+        places.push({ x: -0.82, z, ry: Math.PI / 2, seat: 0.455, table: 0.31 });
+      for (const x of [-0.35, 0.45]) {
+        places.push({ x, z: off - 0.12, ry: Math.PI, seat: 0.455, table: 0.31 });
+        if (seats > 4) places.push({ x, z: -off + 0.12, ry: 0, seat: 0.455, table: 0.31 });
+      }
       P(new THREE.BoxGeometry(0.08, 0.7, 0.08), dark, 0.2, 0.37, 0);
-      P(new THREE.BoxGeometry(0.8, 0.45, len + 0.6), seat, -0.95, 0.23, 0);
-      P(new THREE.BoxGeometry(0.25, 0.9, len + 0.6), seat, -1.35, 0.55, 0);
-      P(new THREE.BoxGeometry(len > 2 ? 2.3 : 1.7, 0.45, 0.7), seat, 0, 0.23, off);
-      if (seats > 4) P(new THREE.BoxGeometry(2.3, 0.45, 0.7), seat, 0, 0.23, -off);
+      P(roundedBox(0.8, 0.45, len + 0.6, 3, 0.08), seat, -0.95, 0.23, 0);
+      P(roundedBox(0.25, 0.9, len + 0.6, 3, 0.08), seat, -1.35, 0.55, 0);
+      P(roundedBox(len > 2 ? 2.3 : 1.7, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, off);
+      if (seats > 4) P(roundedBox(2.3, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, -off);
+    }
+    // Guests at a booked table, with their cups; shown only while it is booked.
+    if (places.length) {
+      const r = seeded(hashOf(t.id || t.name || "t")),
+        kit = new Kit();
+      for (const p of places.slice(0, seats)) {
+        const at = place(p.x, y0 + p.seat, p.z, p.ry);
+        kit.merge(seated(r, p.seat, p.table), at);
+        const fx = Math.sin(p.ry),
+          fz = Math.cos(p.ry),
+          top = y0 + p.seat + p.table + 0.03,
+          cx = p.x + fx * 0.55,
+          cz = p.z + fz * 0.55;
+        kit.add(
+          new THREE.CylinderGeometry(0.075, 0.06, 0.012, 16),
+          "#f4efe7",
+          place(cx, top + 0.006, cz),
+        );
+        kit.add(
+          new THREE.CylinderGeometry(0.042, 0.034, 0.085, 14),
+          r() < 0.5 ? "#f4efe7" : "#2d3a4a",
+          place(cx, top + 0.055, cz),
+        );
+        kit.add(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.004, 14),
+          "#6b3f22",
+          place(cx, top + 0.098, cz),
+        );
+      }
+      const party = new THREE.Mesh(kit.geometry(), peopleMaterial());
+      party.castShadow = true;
+      party.receiveShadow = true;
+      party.visible = false;
+      party.userData.item = t;
+      g.add(party);
+      pickables.push(party);
+      t.party = party;
     }
     // A lamp over every table under the roof; seen only from inside.
     if (zn !== "terrace") {
@@ -543,6 +904,11 @@ export function createFloor(container, hooks) {
   let labelObjs = [];
   /** @type {{ x: number, z: number, r: number }[]} */
   let obstacles = [];
+  /** The spiral stair, if the hall has room for one, and what stands upstairs. */
+  /** @type {{ x: number, z: number, a: number } | null} */
+  let stair = null;
+  /** @type {{ x: number, z: number, r: number }[]} */
+  let upperObs = [];
   function buildItems() {
     disposeGroup(itemsG);
     itemsG = new THREE.Group();
@@ -552,6 +918,8 @@ export function createFloor(container, hooks) {
     labelObjs = [];
     layout.items.forEach((it) => (it.kind === "table" ? addTable(it) : addDecor(it)));
     obstacles = walkObstacles(layout);
+    stair = stairSpot(layout);
+    upperObs = stair ? upperObstacles(upperPlan(layout, stair), stair) : [];
     sceneryStale = true;
   }
   /** Labels stand above the tables in the dollhouse, and low, like table cards, when walking. */
@@ -630,13 +998,14 @@ export function createFloor(container, hooks) {
       return;
     }
     if (e.pointerType === "mouse" && (view === "iso" || view === "walk"))
-      el.style.cursor = hitItem()
-        ? mode === "edit"
-          ? "move"
-          : "pointer"
-        : walker.dragging()
-          ? "grabbing"
-          : "grab";
+      el.style.cursor =
+        (view === "iso" || tablesHere()) && hitItem()
+          ? mode === "edit"
+            ? "move"
+            : "pointer"
+          : walker.dragging()
+            ? "grabbing"
+            : "grab";
   });
   el.addEventListener("pointerup", (e) => {
     if (drag) {
@@ -650,9 +1019,13 @@ export function createFloor(container, hooks) {
     down = null;
     if (view !== "iso" && view !== "walk") return;
     setMv(e);
-    const it = hitItem();
+    // Walking, a tap on a table books it; anywhere else, the walker goes there.
+    const it = view === "iso" || tablesHere() ? hitItem() : undefined;
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
-    else hooks.onEmpty();
+    else {
+      hooks.onEmpty();
+      if (view === "walk") walkToward(ray.ray);
+    }
   });
   controls.addEventListener("start", () => (fly = null));
   const onResize = () => {
@@ -687,6 +1060,8 @@ export function createFloor(container, hooks) {
     walker.enable(next === "walk");
     if (next !== "iso") fly = null;
     placeLabels();
+    // Walking, the floor's colours only hint at a table's state: its label says it.
+    if (lastStyle) api.paint(lastStyle);
     hooks.onView?.(next);
   }
   container.dataset.view = view;
@@ -749,17 +1124,20 @@ export function createFloor(container, hooks) {
 
   /**
    * A camera move made of shots, eased as one; `step` gets the overall progress each frame.
-   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
+   * With `paced`, each shot eases in and out by itself, so the camera can stop and look between
+   * moves; otherwise the whole move eases as one.
+   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], paced?: boolean, step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
    */
   let tween = null;
   function runTween() {
     if (!tween) return;
     const raw = clamp01((now() - tween.t0) / tween.dur),
-      g = inOut(raw),
+      g = tween.paced ? raw : inOut(raw),
       { shots, marks } = tween;
     let i = 0;
     while (i < marks.length - 2 && g > marks[i + 1]) i++;
-    const e = clamp01((g - marks[i]) / (marks[i + 1] - marks[i]));
+    const k = clamp01((g - marks[i]) / (marks[i + 1] - marks[i])),
+      e = tween.paced ? inOut(k) : k;
     applyShot(blendShot(shots[i], shots[i + 1], e));
     tween.step?.(g, persp.position);
     if (raw >= 1) {
@@ -768,18 +1146,33 @@ export function createFloor(container, hooks) {
       done();
     }
   }
-  /** The ceiling and lamps go once the camera rises above them. @param {THREE.Vector3} cam */
-  const underRoof = (cam) =>
-    cam.y < 3.25 &&
-    Math.abs(cam.x) < layout.room.w / 2 + 0.3 &&
-    Math.abs(cam.z) < layout.room.d / 2 + 0.3;
+  /**
+   * The ceiling and lamps go once the camera rises above them; leaving from upstairs, above the
+   * upper floor's. From the street they stay, seen through the windows and the door, until the
+   * camera rises high enough to look over the front. @param {THREE.Vector3} cam
+   */
+  const underRoof = (cam, high = false) =>
+    Math.abs(cam.x) < layout.room.w / 2 + 0.3 && Math.abs(cam.z) < layout.room.d / 2 + 0.3
+      ? cam.y < (high ? UPSTAIRS.floor + UPSTAIRS.height - 0.1 : 3.25)
+      : cam.y < 4.5;
 
   /* ---------------------------------------------------------------- walking */
 
-  const me = { x: 0, z: 0, yaw: 0, pitch: -0.08, vx: 0, vz: 0, bob: 0 };
+  const me = { x: 0, z: 0, yaw: 0, pitch: -0.08, vx: 0, vz: 0, bob: 0, level: 0, lift: 0 };
+  /**
+   * A ride up or down the spiral stair: from where the walker stepped on, round the stair, to the
+   * landing at the other floor. `then` runs on arrival.
+   * @type {{ t0: number, up: boolean, from: { x: number, z: number }, then?: () => void } | null}
+   */
+  let climb = null;
   /** @type {{ t0: number, from: typeof me, to: { x: number, z: number, yaw: number, pitch: number } } | null} */
   let approach = null;
   const startSpot = () => ({ x: 0, z: layout.room.d / 2 - 1.4, yaw: 0, pitch: -0.1 });
+  /** On the pavement in front of the café, looking up at it, before stepping in. */
+  const outsideSpot = () => {
+    const { d, terrace } = layout.room;
+    return { x: 0, z: d / 2 + (terrace > 0 ? terrace + 0.9 : 0.4) + 2.4, yaw: 0, pitch: 0.2 };
+  };
   /** The shot a walker at a spot sees. @param {{ x: number, z: number, yaw: number, pitch: number }} p */
   function walkShot(p) {
     const eye = new THREE.Vector3(p.x, EYE, p.z),
@@ -787,7 +1180,7 @@ export function createFloor(container, hooks) {
     return shotAt(eye.clone().addScaledVector(fwd, 4), eye, WALK_FOV);
   }
   function placeWalker() {
-    persp.position.set(me.x, EYE + Math.sin(me.bob) * 0.025, me.z);
+    persp.position.set(me.x, me.lift + EYE + Math.sin(me.bob) * 0.025, me.z);
     persp.rotation.set(me.pitch, me.yaw, 0, "YXZ");
     persp.fov = WALK_FOV;
     persp.near = 0.05;
@@ -796,8 +1189,64 @@ export function createFloor(container, hooks) {
     fog.near = 45;
     fog.far = 260;
   }
+  /** Labels and tables are the hall's: upstairs, and on the way, they cannot be tapped. */
+  const tablesHere = () => view === "walk" && !me.level && !climb;
+  /** Starts up or down the stair. @param {boolean} up @param {() => void} [then] */
+  function startClimb(up, then) {
+    approach = null;
+    dropGoal();
+    climb = { t0: now(), up, from: { x: me.x, z: me.z }, then };
+    me.vx = me.vz = 0;
+    labels.domElement.classList.add("hide");
+  }
+  /** Where the ride is, `e` of the way: in from the step-on point, round, out to the landing. */
+  function climbAt(/** @type {NonNullable<typeof climb>} */ c, /** @type {number} */ e) {
+    const st = /** @type {NonNullable<typeof stair>} */ (stair),
+      F = UPSTAIRS.floor,
+      out = UPSTAIRS.stairR + 0.55,
+      land = { x: st.x + Math.cos(st.a) * out, z: st.z + Math.sin(st.a) * out },
+      helix = (/** @type {number} */ u) => stairPath(st, c.up ? u : 1 - u),
+      a = { ...c.from, y: c.up ? 0 : F },
+      b = { ...land, y: c.up ? F : 0 },
+      mix = (p, q, k) => ({
+        x: p.x + (q.x - p.x) * k,
+        y: p.y + (q.y - p.y) * k,
+        z: p.z + (q.z - p.z) * k,
+      });
+    if (e < 0.12) return mix(a, helix(0), e / 0.12);
+    if (e > 0.88) return mix(helix(1), b, (e - 0.88) / 0.12);
+    return helix((e - 0.12) / 0.76);
+  }
+  /** @param {number} dt */
+  function climbStep(dt) {
+    const c = /** @type {NonNullable<typeof climb>} */ (climb),
+      k = clamp01((now() - c.t0) / 4.2),
+      e = inOut(k),
+      p = climbAt(c, e),
+      q = climbAt(c, Math.min(1, e + 0.02)),
+      turn = (from, to, rate) => {
+        const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+        return from + d * (1 - Math.exp(-dt * rate));
+      };
+    if (Math.hypot(q.x - p.x, q.z - p.z) > 1e-4)
+      me.yaw = turn(me.yaw, Math.atan2(-(q.x - p.x), -(q.z - p.z)), 7);
+    me.pitch += ((k < 0.9 ? (c.up ? 0.18 : -0.38) : -0.08) - me.pitch) * (1 - Math.exp(-dt * 4));
+    me.x = p.x;
+    me.z = p.z;
+    me.lift = p.y;
+    me.bob += dt * 7;
+    if (k >= 1) {
+      climb = null;
+      me.level = c.up ? 1 : 0;
+      me.lift = c.up ? UPSTAIRS.floor : 0;
+      if (!me.level) labels.domElement.classList.remove("hide");
+      c.then?.();
+    }
+    placeWalker();
+  }
   /** @param {number} dt */
   function walkStep(dt) {
+    if (climb) return climbStep(dt);
     const input = walker.read();
     if (approach) {
       if (input.forward || input.strafe || input.turn || input.wheel) approach = null;
@@ -816,20 +1265,61 @@ export function createFloor(container, hooks) {
         return;
       }
     }
+    // Keys, the joystick or the wheel take over from a walk to a tapped spot.
+    if (goal && (input.forward || input.strafe || input.wheel)) dropGoal();
     me.yaw += input.dx * 0.0042 + input.turn * 1.9 * dt;
     me.pitch = Math.max(-1.05, Math.min(0.85, me.pitch + input.dy * 0.0035));
     const speed = input.run ? 4.2 : 2.4,
       sin = Math.sin(me.yaw),
       cos = Math.cos(me.yaw),
-      tx = (-sin * input.forward + cos * input.strafe) * speed,
-      tz = (-cos * input.forward - sin * input.strafe) * speed,
       k = 1 - Math.exp(-dt * 10);
+    let tx = (-sin * input.forward + cos * input.strafe) * speed,
+      tz = (-cos * input.forward - sin * input.strafe) * speed;
+    if (goal) {
+      const g = goal,
+        dx = g.x - me.x,
+        dz = g.z - me.z,
+        dist = Math.hypot(dx, dz);
+      if (dist < 0.15) return arrive();
+      // Head for it, turning to face the way, and round whatever stands between.
+      if (!walker.dragging() && dist > 0.4) me.yaw = turnTo(me.yaw, Math.atan2(-dx, -dz), dt * 5);
+      const v = Math.min(2.4, dist * 2.5 + 0.5);
+      tx = (dx / dist) * v;
+      tz = (dz / dist) * v;
+      if (dist < g.best - 0.05) {
+        g.best = dist;
+        g.seen = now();
+      } else if (now() - g.seen > 0.8) {
+        // Hemmed in: a table walk glides the rest of the way; a tap just stops.
+        if (g.face) {
+          approach = { t0: now(), from: { ...me }, to: { x: g.x, z: g.z, ...g.face } };
+          dropGoal();
+          return placeWalker();
+        }
+        dropGoal();
+      }
+    }
     me.vx += (tx - me.vx) * k + -sin * input.wheel * 2.2;
     me.vz += (tz - me.vz) * k + -cos * input.wheel * 2.2;
     // Coming to rest stops: a speed that only fades would keep the view and labels creeping.
-    if (!input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
+    if (!goal && !input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
       me.vx = me.vz = 0;
-    const next = walkTo(layout, me.x + me.vx * dt, me.z + me.vz * dt, obstacles);
+    const wantX = me.x + me.vx * dt,
+      wantZ = me.z + me.vz * dt;
+    // Walking into the stair from its open side takes the walker up, or down.
+    if (stair && Math.hypot(me.vx, me.vz) > 0.4) {
+      const dx = wantX - stair.x,
+        dz = wantZ - stair.z,
+        side = Math.atan2(dz, dx) - stair.a,
+        inward = -(me.vx * dx + me.vz * dz) > 0;
+      if (
+        inward &&
+        Math.hypot(dx, dz) < UPSTAIRS.stairR + WALKER_R + (me.level ? 0.2 : 0.08) &&
+        Math.abs(Math.atan2(Math.sin(side), Math.cos(side))) < 0.75
+      )
+        return startClimb(!me.level);
+    }
+    const next = walkTo(layout, wantX, wantZ, me.level ? upperObs : obstacles, me.level ? 1 : 0);
     me.vx = (next.x - me.x) / Math.max(dt, 1e-3);
     me.vz = (next.z - me.z) / Math.max(dt, 1e-3);
     me.x = next.x;
@@ -837,8 +1327,86 @@ export function createFloor(container, hooks) {
     me.bob += Math.hypot(me.vx, me.vz) * dt * 3.2;
     placeWalker();
   }
+  /** Turns an angle towards another by a share of the way. */
+  const turnTo = (from, to, share) =>
+    from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, share);
+  /**
+   * A spot the walker is walking to by itself, round tables and chairs: a tapped spot, a table's
+   * side, or the foot of the stair. `face` is the view to turn to on arrival; `then` runs there.
+   * @type {{ x: number, z: number, best: number, seen: number, face?: { yaw: number, pitch: number }, then?: () => void } | null}
+   */
+  let goal = null;
+  // A ring on the floor where a tap sends the walker.
+  const mark = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.24, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: "#fff4e0",
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  mark.visible = false;
+  scene.add(mark);
+  /** @param {{ x: number, z: number, face?: { yaw: number, pitch: number }, then?: () => void }} g @param {boolean} [show] */
+  function setGoal(g, show = false) {
+    approach = null;
+    goal = { ...g, best: Infinity, seen: now() };
+    mark.visible = show;
+    if (show) mark.position.set(g.x, me.lift + (me.level ? 0.02 : 0.22), g.z);
+  }
+  function dropGoal() {
+    goal = null;
+    mark.visible = false;
+  }
+  function arrive() {
+    const g = /** @type {NonNullable<typeof goal>} */ (goal);
+    dropGoal();
+    me.vx = me.vz = 0;
+    if (g.face) approach = { t0: now(), from: { ...me }, to: { x: me.x, z: me.z, ...g.face } };
+    placeWalker();
+    g.then?.();
+  }
+  /**
+   * Walks to where a tap points: the floor, or the stair, which is then climbed (or gone down).
+   * @param {THREE.Ray} r
+   */
+  function walkToward(r) {
+    if (climb) return;
+    if (stair) {
+      // The ray's nearest pass by the stair's axis, within its height on this floor.
+      const h = Math.hypot(r.direction.x, r.direction.z) || 1e-6,
+        t =
+          ((stair.x - r.origin.x) * r.direction.x + (stair.z - r.origin.z) * r.direction.z) /
+          (h * h),
+        p = r.at(t, new THREE.Vector3());
+      if (
+        t > 0 &&
+        Math.hypot(p.x - stair.x, p.z - stair.z) < UPSTAIRS.stairR &&
+        Math.abs(p.y - me.lift - 1) < 2.6
+      ) {
+        const out = UPSTAIRS.stairR + WALKER_R + 0.25;
+        return setGoal({
+          x: stair.x + Math.cos(stair.a) * out,
+          z: stair.z + Math.sin(stair.a) * out,
+          then: () => startClimb(!me.level),
+        });
+      }
+    }
+    const p = r.intersectPlane(
+      new THREE.Plane(new THREE.Vector3(0, 1, 0), -(me.lift + (me.level ? 0 : 0.2))),
+      new THREE.Vector3(),
+    );
+    if (!p || Math.hypot(p.x - me.x, p.z - me.z) > 30) return;
+    const at = walkTo(layout, p.x, p.z, me.level ? upperObs : obstacles, me.level ? 1 : 0);
+    setGoal(at, true);
+  }
   /** Walks up to a table and looks at it, leaving room for the panel. @param {SceneItem} it */
   function walkUpTo(it) {
+    // The tables are downstairs.
+    if (climb) return;
+    if (me.level) return startClimb(false, () => walkUpTo(it));
     const r = (TYPES[it.type]?.r || 1.5) + (isMobile() ? 1.6 : 1.2);
     let dx = me.x - it.x,
       dz = me.z - it.z;
@@ -854,16 +1422,12 @@ export function createFloor(container, hooks) {
     const yaw = Math.atan2(-(it.x - spot.x), -(it.z - spot.z)),
       dist = Math.hypot(it.x - spot.x, it.z - spot.z),
       look = -Math.atan2(EYE - 0.85, dist);
-    approach = {
-      t0: now(),
-      from: { ...me },
-      to: {
-        x: spot.x,
-        z: spot.z,
-        yaw: yaw + (isMobile() ? 0 : -0.26),
-        pitch: look + (isMobile() ? -0.16 : 0.05),
-      },
-    };
+    // Walked there, round the other tables; turned to it on arrival.
+    setGoal({
+      x: spot.x,
+      z: spot.z,
+      face: { yaw: yaw + (isMobile() ? 0 : -0.26), pitch: look + (isMobile() ? -0.16 : 0.05) },
+    });
   }
 
   /** When the walls began to rise around a walker who just stepped in, in seconds. */
@@ -889,6 +1453,8 @@ export function createFloor(container, hooks) {
       }
       invalid = true;
     }
+    // While a film plays the browser has little time between frames: lend the surfaces some.
+    if (view !== "iso") surfaces.work(3);
     if (view !== "iso") {
       scenery.update(t);
       if (view === "walk")
@@ -918,7 +1484,7 @@ export function createFloor(container, hooks) {
     const pulsing = /** @type {SceneItem[]} */ (layout.items).some((it) => it.pulse);
     if ((pulsing || pin.visible) && !lessMotion.matches && t - lastAmbient > 0.1) {
       lastAmbient = t;
-      const glow = 0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2;
+      const glow = (0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2) * statusK();
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
         if (it.pulse && it.glowMat) it.glowMat.opacity = glow;
       });
@@ -988,8 +1554,10 @@ export function createFloor(container, hooks) {
       const { d, terrace } = layout.room,
         zf = d / 2 + 0.2,
         street = zf + terrace + (terrace ? 1 : 0.4),
+        // The whole café from across the street, then down to its door, in, and up.
         shots = [
-          shotAt(new THREE.Vector3(0.6, 2.6, zf), new THREE.Vector3(-5.5, 3.4, street + 13), 46),
+          shotAt(new THREE.Vector3(0, 3.7, zf), new THREE.Vector3(8, 5.4, street + 19), 44),
+          shotAt(new THREE.Vector3(0.4, 3.1, zf), new THREE.Vector3(-4.5, 2.9, street + 10), 48),
           shotAt(new THREE.Vector3(0, 1.75, zf - 5), new THREE.Vector3(0, 1.8, zf + 2.2), 58),
           shotAt(new THREE.Vector3(0, 1.0, -d / 2 + 1.5), new THREE.Vector3(0, 1.95, zf - 2.6), 64),
           isoShot(),
@@ -1000,15 +1568,15 @@ export function createFloor(container, hooks) {
       labels.domElement.classList.add("hide");
       applyShot(shots[0]);
       setView("intro");
-      const dur = o.fast ? 0.01 : 7.6;
+      const dur = o.fast ? 0.01 : 10.5;
       tween = {
         t0: now(),
         dur,
         shots,
-        marks: [0, 0.4, 0.58, 1],
+        marks: [0, 0.2, 0.44, 0.6, 1],
         step(g, cam) {
-          scenery.setDoor(smooth(0.13, 0.34, g));
-          const e = clamp01((g - 0.58) / 0.42);
+          scenery.setDoor(smooth(0.3, 0.46, g));
+          const e = clamp01((g - 0.6) / 0.4);
           setAmbience(1 - smooth(0.15, 0.9, e));
           showScenery({
             outdoor: e < 0.97,
@@ -1039,25 +1607,37 @@ export function createFloor(container, hooks) {
       if (on && view === "iso") {
         const from = orthoShot();
         leaveIso();
-        const spot = startSpot();
-        Object.assign(me, spot, { vx: 0, vz: 0, bob: 0 });
-        scenery.setDoor(1);
+        const spot = startSpot(),
+          out = outsideSpot(),
+          near = { ...out, z: out.z - 1.2, pitch: 0.1 };
+        Object.assign(me, spot, { vx: 0, vz: 0, bob: 0, level: 0, lift: 0 });
+        climb = null;
+        dropGoal();
+        rise = 0;
+        scenery.setDoor(0);
         applyShot(from);
         labels.domElement.classList.add("hide");
         setView("move");
+        // Out to the street first, the café's front rising into place, a moment to see it, then
+        // in through the doors.
         tween = {
           t0: now(),
-          dur: o.fast ? 0.01 : 2.4,
-          shots: [from, walkShot(spot)],
-          marks: [0, 1],
+          dur: o.fast ? 0.01 : 7,
+          shots: [from, walkShot(out), walkShot(near), walkShot(spot)],
+          marks: [0, 0.36, 0.62, 1],
+          paced: true,
           step(g, cam) {
-            setAmbience(WALK_AMBIENCE * smooth(0.1, 0.8, g));
-            showScenery({ outdoor: g > 0.2, sink: 1, overhead: underRoof(cam) });
+            setAmbience(WALK_AMBIENCE * smooth(0.03, 0.3, g));
+            showScenery({
+              outdoor: g > 0.04,
+              sink: 1 - smooth(0.04, 0.28, g),
+              overhead: underRoof(cam),
+            });
+            scenery.setDoor(smooth(0.5, 0.64, g));
           },
           done() {
-            // The front and side walls rise around the walker once inside.
-            rise = now();
-            showScenery({ outdoor: true, sink: 1, overhead: true });
+            scenery.setDoor(1);
+            showScenery({ outdoor: true, sink: 0, overhead: true });
             setAmbience(WALK_AMBIENCE);
             placeWalker();
             labels.domElement.classList.remove("hide");
@@ -1066,9 +1646,13 @@ export function createFloor(container, hooks) {
         };
       } else if (!on && view === "walk") {
         approach = null;
+        dropGoal();
         rise = 0;
         const from = perspShot(),
-          a0 = ambience;
+          a0 = ambience,
+          high = me.lift > 1;
+        climb = null;
+        me.level = me.lift = 0;
         setView("move");
         labels.domElement.classList.add("hide");
         tween = {
@@ -1078,7 +1662,11 @@ export function createFloor(container, hooks) {
           marks: [0, 1],
           step(g, cam) {
             setAmbience(a0 * (1 - smooth(0.2, 0.9, g)));
-            showScenery({ outdoor: g < 0.95, sink: smooth(0, 0.4, g), overhead: underRoof(cam) });
+            showScenery({
+              outdoor: g < 0.95,
+              sink: smooth(0, 0.4, g),
+              overhead: underRoof(cam, high),
+            });
           },
           done: landIso,
         };
@@ -1087,9 +1675,11 @@ export function createFloor(container, hooks) {
     },
     /**
      * Colours each item: the view decides, the scene only draws.
-     * @param {(item: SceneItem) => { color: string, off?: boolean, pulse?: boolean, warn?: boolean, selected?: boolean }} styleOf
+     * @param {(item: SceneItem) => { color: string, off?: boolean, pulse?: boolean, busy?: boolean, warn?: boolean, selected?: boolean }} styleOf
      */
     paint(styleOf) {
+      lastStyle = styleOf;
+      const k = statusK();
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
         const s = styleOf(it);
         if (it.kind === "decor") {
@@ -1098,10 +1688,11 @@ export function createFloor(container, hooks) {
         }
         if (!it.ringMat || !it.glowMat || !it.label) return;
         it.pulse = Boolean(s.pulse);
+        if (it.party) it.party.visible = Boolean(s.busy) && mode !== "edit";
         it.ringMat.color.set(s.color);
         it.glowMat.color.set(s.color);
-        it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16;
-        it.ringMat.opacity = s.off ? 0.35 : 0.95;
+        it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16 * k;
+        it.ringMat.opacity = (s.off ? 0.35 : 0.95) * (k < 1 ? 0.6 : 1);
         it.mats?.forEach((m) => {
           m.opacity = s.off ? 0.28 : 1;
           m.depthWrite = !s.off;
@@ -1174,6 +1765,9 @@ export function createFloor(container, hooks) {
       removeEventListener("resize", onResize);
       walker.dispose();
       scenery.dispose();
+      surfaces.dispose();
+      envMap?.dispose();
+      Object.values(shadeTex).forEach((t) => t.dispose());
       disposeGroup(roomG);
       disposeGroup(itemsG);
       controls.dispose();
