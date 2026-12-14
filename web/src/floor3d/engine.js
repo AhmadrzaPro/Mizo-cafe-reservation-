@@ -110,7 +110,9 @@ export function createFloor(container, hooks) {
   const DAY_BG = new THREE.Color("#f3ede6");
   scene.background = DAY_BG.clone();
   // Fog only far behind what the camera looks at: it hides the ground's edge at the horizon.
-  scene.fog = new THREE.Fog("#c98a68", 1e4, 2e4);
+  const fog = new THREE.Fog("#c98a68", 45, 260);
+  /** No fog in the floor plan: it would only cost every pixel there. */
+  const fogOn = (on) => (scene.fog = on ? fog : null);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -200, 400);
   const persp = new THREE.PerspectiveCamera(60, 1, 0.05, 1000);
   /** The camera drawing the scene: the orthographic one in the dollhouse, else the perspective one. */
@@ -196,7 +198,7 @@ export function createFloor(container, hooks) {
     hemi.groundColor.lerpColors(LIGHT.hemiGround[0], LIGHT.hemiGround[1], a);
     sun.intensity = 2 + (0.55 - 2) * a;
     sun.color.lerpColors(LIGHT.sun[0], LIGHT.sun[1], a);
-    scene.fog?.color.lerpColors(DAY_BG, C("#c98a68"), a);
+    fog.color.lerpColors(DAY_BG, C("#c98a68"), a);
     scenery.setAmbience(a);
   }
   /** @param {{ outdoor: boolean, sink: number, overhead: boolean }} s */
@@ -683,7 +685,6 @@ export function createFloor(container, hooks) {
     persp.near = Math.max(0.05, s.dist - 80);
     persp.far = s.dist + 900;
     persp.updateProjectionMatrix();
-    const fog = /** @type {THREE.Fog} */ (scene.fog);
     fog.near = s.dist + 45;
     fog.far = s.dist + 260;
   }
@@ -720,9 +721,7 @@ export function createFloor(container, hooks) {
     camera.updateProjectionMatrix();
     controls.update();
     active = camera;
-    const fog = /** @type {THREE.Fog} */ (scene.fog);
-    fog.near = 1e4;
-    fog.far = 2e4;
+    fogOn(false);
     showScenery({ outdoor: false, sink: 1, overhead: false });
     scenery.setDoor(1);
     setAmbience(0);
@@ -778,7 +777,6 @@ export function createFloor(container, hooks) {
     persp.near = 0.05;
     persp.far = 1000;
     persp.updateProjectionMatrix();
-    const fog = /** @type {THREE.Fog} */ (scene.fog);
     fog.near = 45;
     fog.far = 260;
   }
@@ -812,6 +810,9 @@ export function createFloor(container, hooks) {
       k = 1 - Math.exp(-dt * 10);
     me.vx += (tx - me.vx) * k + -sin * input.wheel * 2.2;
     me.vz += (tz - me.vz) * k + -cos * input.wheel * 2.2;
+    // Coming to rest stops: a speed that only fades would keep the view and labels creeping.
+    if (!input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
+      me.vx = me.vz = 0;
     const next = walkTo(layout, me.x + me.vx * dt, me.z + me.vz * dt, obstacles);
     me.vx = (next.x - me.x) / Math.max(dt, 1e-3);
     me.vz = (next.z - me.z) / Math.max(dt, 1e-3);
@@ -926,6 +927,7 @@ export function createFloor(container, hooks) {
     fly = null;
     controls.autoRotate = false;
     active = persp;
+    fogOn(true);
     pin.visible = false;
   }
 

@@ -629,8 +629,16 @@ export function createScenery(scene, M) {
       neonM.emissiveIntensity = lerp(0.7, 1.05, a);
       neonM.color.setScalar(lerp(1, 0.2, a));
       windowsGlass.forEach((m) => (m.emissiveIntensity = lerp(0, 0.9, a)));
-      roomLights.forEach((l) => (l.intensity = lerp(0, 9, a)));
-      if (doorLight) doorLight.intensity = lerp(0, 11, a);
+      // A light at zero still costs every pixel its sum, and without a GPU that slows the
+      // floor plan a lot: the lamps exist only while they are on.
+      roomLights.forEach((l) => {
+        l.intensity = lerp(0, 9, a);
+        l.visible = a > 0;
+      });
+      if (doorLight) {
+        doorLight.intensity = lerp(0, 11, a);
+        doorLight.visible = a > 0;
+      }
       if (dust) /** @type {THREE.PointsMaterial} */ (dust.material).opacity = lerp(0, 0.55, a);
       if (skyMat)
         for (const k of ["top", "mid", "low"])
