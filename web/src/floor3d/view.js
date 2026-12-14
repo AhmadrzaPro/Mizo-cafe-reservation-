@@ -1165,6 +1165,8 @@ export function wireFloor() {
     if (e.key !== "Escape") return;
     openPop(null);
     if (intro !== "none") skipIntro();
+    // Walking in from the street: Escape steps straight in.
+    else if (scene?.view() === "move") scene.walk(true);
     else if (
       scene?.view() === "walk" &&
       !panel().classList.contains("open") &&

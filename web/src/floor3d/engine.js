@@ -918,7 +918,16 @@ export function createFloor(container, hooks) {
     labelObjs = [];
     layout.items.forEach((it) => (it.kind === "table" ? addTable(it) : addDecor(it)));
     obstacles = walkObstacles(layout);
+    const before = JSON.stringify(stair);
     stair = stairSpot(layout);
+    // A new floor while walking upstairs or on the stair: back down to the door.
+    if (view === "walk" && (me.level || climb) && JSON.stringify(stair) !== before) {
+      climb = null;
+      dropGoal();
+      Object.assign(me, startSpot(), { level: 0, lift: 0, vx: 0, vz: 0 });
+      labels.domElement.classList.remove("hide");
+      placeWalker();
+    }
     upperObs = stair ? upperObstacles(upperPlan(layout, stair), stair) : [];
     sceneryStale = true;
   }
@@ -973,6 +982,12 @@ export function createFloor(container, hooks) {
     "pointerdown",
     (e) => {
       down = [e.clientX, e.clientY];
+      // A tap during the walk in from the street steps straight in, and only that.
+      if (view === "move" && tween?.skippable) {
+        tween.t0 = -Infinity;
+        down = null;
+        return;
+      }
       if (mode !== "edit" || view !== "iso") return;
       setMv(e);
       const it = hitItem();
@@ -1105,6 +1120,10 @@ export function createFloor(container, hooks) {
   /** Back to the orthographic dollhouse, exactly where the last shot ended. */
   function landIso() {
     tween = null;
+    // Whatever the walker was doing ends with the walk.
+    approach = climb = null;
+    dropGoal();
+    me.level = me.lift = 0;
     camera.position.copy(homeTarget()).add(ISO);
     controls.target.copy(homeTarget());
     camera.zoom = 1;
@@ -1126,7 +1145,8 @@ export function createFloor(container, hooks) {
    * A camera move made of shots, eased as one; `step` gets the overall progress each frame.
    * With `paced`, each shot eases in and out by itself, so the camera can stop and look between
    * moves; otherwise the whole move eases as one.
-   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], paced?: boolean, step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
+   * `skippable` moves may be cut short to their end (the walk in from the street).
+   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], paced?: boolean, skippable?: boolean, step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
    */
   let tween = null;
   function runTween() {
@@ -1305,16 +1325,18 @@ export function createFloor(container, hooks) {
     if (!goal && !input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
       me.vx = me.vz = 0;
     const wantX = me.x + me.vx * dt,
-      wantZ = me.z + me.vz * dt;
-    // Walking into the stair from its open side takes the walker up, or down.
-    if (stair && Math.hypot(me.vx, me.vz) > 0.4) {
-      const dx = wantX - stair.x,
-        dz = wantZ - stair.z,
+      wantZ = me.z + me.vz * dt,
+      push = Math.hypot(tx, tz);
+    // Walking into the stair from its open side takes the walker up, or down. What counts is
+    // where the walker is heading: pressed against the stair, the speed itself is nearly nil.
+    if (stair && push > 0.4) {
+      const dx = me.x + (tx / push) * 0.12 - stair.x,
+        dz = me.z + (tz / push) * 0.12 - stair.z,
         side = Math.atan2(dz, dx) - stair.a,
-        inward = -(me.vx * dx + me.vz * dz) > 0;
+        inward = -(tx * dx + tz * dz) > 0;
       if (
         inward &&
-        Math.hypot(dx, dz) < UPSTAIRS.stairR + WALKER_R + (me.level ? 0.2 : 0.08) &&
+        Math.hypot(dx, dz) < UPSTAIRS.stairR + WALKER_R + (me.level ? 0.22 : 0.1) &&
         Math.abs(Math.atan2(Math.sin(side), Math.cos(side))) < 0.75
       )
         return startClimb(!me.level);
@@ -1604,6 +1626,11 @@ export function createFloor(container, hooks) {
      * @param {boolean} on @param {{ fast?: boolean }} [o]
      */
     walk(on, o = {}) {
+      // Asked again while walking in from the street: straight in.
+      if (on && view === "move" && tween?.skippable) {
+        tween.t0 = -Infinity;
+        return;
+      }
       if (on && view === "iso") {
         const from = orthoShot();
         leaveIso();
@@ -1626,6 +1653,7 @@ export function createFloor(container, hooks) {
           shots: [from, walkShot(out), walkShot(near), walkShot(spot)],
           marks: [0, 0.36, 0.62, 1],
           paced: true,
+          skippable: true,
           step(g, cam) {
             setAmbience(WALK_AMBIENCE * smooth(0.03, 0.3, g));
             showScenery({
