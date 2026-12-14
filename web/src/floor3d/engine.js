@@ -15,10 +15,27 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { TYPES, clampPos, seatsOf, snap, walkObstacles, walkTo, zoneOf } from "./model.js";
+import {
+  TYPES,
+  UPSTAIRS,
+  WALKER_R,
+  backBarFits,
+  clampPos,
+  seatsOf,
+  snap,
+  stairSpot,
+  upperObstacles,
+  upperPlan,
+  walkObstacles,
+  walkTo,
+  zoneOf,
+} from "./model.js";
+import { barDressing } from "./interior.js";
 import { createScenery } from "./scenery.js";
 import { createSurfaces, fit } from "./surfaces.js";
 import { createWalker } from "./walker.js";
+import { stairPath } from "./upstairs.js";
+import { Kit, hashOf, peopleMaterial, place, seated, seeded, standing } from "./people.js";
 
 const fa = (n) => Number(n).toLocaleString("fa-IR");
 /**
@@ -83,7 +100,7 @@ function blendShot(a, b, t) {
 /**
  * @typedef {import("./model.js").FloorItem & { group?: THREE.Group, mats?: THREE.Material[],
  *   ringMat?: THREE.MeshBasicMaterial, glowMat?: THREE.MeshBasicMaterial, label?: HTMLElement,
- *   y0?: number, pulse?: boolean }} SceneItem
+ *   y0?: number, pulse?: boolean, party?: THREE.Mesh }} SceneItem
  */
 
 /** @typedef {"iso" | "intro" | "move" | "walk"} View */
@@ -247,7 +264,7 @@ export function createFloor(container, hooks) {
    */
   const S = (kind, c, o = {}) =>
     surfaces.material(kind, { color: c, roughness: rich ? 1 : 0.8, ...o });
-  const scenery = createScenery(scene, M, S);
+  const scenery = createScenery(scene, M, S, { rich });
   let sceneryStale = true;
   /** The lamps over the tables, shown with the ceiling. @type {THREE.Object3D[]} */
   let pendants = [];
@@ -407,7 +424,7 @@ export function createFloor(container, hooks) {
     floorShade(g, w, 1.1, "edge", ao, 0, 0.203, -d / 2 + 0.5);
     shade(
       g,
-      new THREE.PlaneGeometry(1.1, d).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),
+      new THREE.PlaneGeometry(d, 1.1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),
       "edge",
       ao,
       -w / 2 + 0.5,
@@ -578,6 +595,24 @@ export function createFloor(container, hooks) {
         1.73,
         -0.1,
       );
+      // The barista, behind the counter by the coffee machine.
+      const barista = new THREE.Mesh(
+        standing(seeded(hashOf(`bar${it.x},${it.z}`)), { apron: "#3b2a20" }).geometry(),
+        peopleMaterial(),
+      );
+      barista.position.set(0.9, 0.21, -0.85);
+      barista.castShadow = true;
+      g.add(barista);
+      // The pastry case, and the back counter with its shelves where there is room for them.
+      g.add(
+        barDressing({
+          M,
+          S,
+          rich,
+          backBar: backBarFits(layout, it),
+          seed: hashOf(`${it.x},${it.z}`),
+        }),
+      );
       const leather = mat("#3a2a20", undefined, { roughness: 0.55 });
       for (let i = 0; i < 4; i++) {
         part(
@@ -710,7 +745,11 @@ export function createFloor(container, hooks) {
     g.add(glow);
     /** @param {THREE.BufferGeometry} geo @param {THREE.Material} m */
     const P = (geo, m, x, y, z, ry = 0) => part(t, g, geo, m, x, y0 + y, z, ry);
+    /** Where guests sit: the seat's centre, its turn, and the seat's and table's heights. */
+    /** @type {{ x: number, z: number, ry: number, seat: number, table: number }[]} */
+    const places = [];
     const chair = (x, z, ry) => {
+      places.push({ x, z, ry, seat: 0.53, table: 0.25 });
       P(roundedBox(0.55, 0.1, 0.55, 2, 0.04), seat, x, 0.48, z, ry);
       const b = new THREE.Vector3(0, 0, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
       P(roundedBox(0.55, 0.55, 0.08, 2, 0.035), seat, x + b.x, 0.78, z + b.z, ry);
@@ -775,11 +814,55 @@ export function createFloor(container, hooks) {
       const len = seats > 4 ? 2.8 : 2,
         off = (len + 0.6) / 2 + 0.1;
       P(roundedBox(1.1, 0.06, len - 0.3, 2, 0.025), wood, 0.2, 0.74, 0);
+      const along = len > 2 ? [-0.5, 0.5] : [-0.35, 0.35];
+      for (const z of along)
+        places.push({ x: -0.82, z, ry: Math.PI / 2, seat: 0.455, table: 0.31 });
+      for (const x of [-0.35, 0.45]) {
+        places.push({ x, z: off - 0.12, ry: Math.PI, seat: 0.455, table: 0.31 });
+        if (seats > 4) places.push({ x, z: -off + 0.12, ry: 0, seat: 0.455, table: 0.31 });
+      }
       P(new THREE.BoxGeometry(0.08, 0.7, 0.08), dark, 0.2, 0.37, 0);
       P(roundedBox(0.8, 0.45, len + 0.6, 3, 0.08), seat, -0.95, 0.23, 0);
       P(roundedBox(0.25, 0.9, len + 0.6, 3, 0.08), seat, -1.35, 0.55, 0);
       P(roundedBox(len > 2 ? 2.3 : 1.7, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, off);
       if (seats > 4) P(roundedBox(2.3, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, -off);
+    }
+    // Guests at a booked table, with their cups; shown only while it is booked.
+    if (places.length) {
+      const r = seeded(hashOf(t.id || t.name || "t")),
+        kit = new Kit();
+      for (const p of places.slice(0, seats)) {
+        const at = place(p.x, y0 + p.seat, p.z, p.ry);
+        kit.merge(seated(r, p.seat, p.table), at);
+        const fx = Math.sin(p.ry),
+          fz = Math.cos(p.ry),
+          top = y0 + p.seat + p.table + 0.03,
+          cx = p.x + fx * 0.55,
+          cz = p.z + fz * 0.55;
+        kit.add(
+          new THREE.CylinderGeometry(0.075, 0.06, 0.012, 16),
+          "#f4efe7",
+          place(cx, top + 0.006, cz),
+        );
+        kit.add(
+          new THREE.CylinderGeometry(0.042, 0.034, 0.085, 14),
+          r() < 0.5 ? "#f4efe7" : "#2d3a4a",
+          place(cx, top + 0.055, cz),
+        );
+        kit.add(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.004, 14),
+          "#6b3f22",
+          place(cx, top + 0.098, cz),
+        );
+      }
+      const party = new THREE.Mesh(kit.geometry(), peopleMaterial());
+      party.castShadow = true;
+      party.receiveShadow = true;
+      party.visible = false;
+      party.userData.item = t;
+      g.add(party);
+      pickables.push(party);
+      t.party = party;
     }
     // A lamp over every table under the roof; seen only from inside.
     if (zn !== "terrace") {
@@ -819,6 +902,11 @@ export function createFloor(container, hooks) {
   let labelObjs = [];
   /** @type {{ x: number, z: number, r: number }[]} */
   let obstacles = [];
+  /** The spiral stair, if the hall has room for one, and what stands upstairs. */
+  /** @type {{ x: number, z: number, a: number } | null} */
+  let stair = null;
+  /** @type {{ x: number, z: number, r: number }[]} */
+  let upperObs = [];
   function buildItems() {
     disposeGroup(itemsG);
     itemsG = new THREE.Group();
@@ -828,6 +916,8 @@ export function createFloor(container, hooks) {
     labelObjs = [];
     layout.items.forEach((it) => (it.kind === "table" ? addTable(it) : addDecor(it)));
     obstacles = walkObstacles(layout);
+    stair = stairSpot(layout);
+    upperObs = stair ? upperObstacles(upperPlan(layout, stair), stair) : [];
     sceneryStale = true;
   }
   /** Labels stand above the tables in the dollhouse, and low, like table cards, when walking. */
@@ -906,13 +996,14 @@ export function createFloor(container, hooks) {
       return;
     }
     if (e.pointerType === "mouse" && (view === "iso" || view === "walk"))
-      el.style.cursor = hitItem()
-        ? mode === "edit"
-          ? "move"
-          : "pointer"
-        : walker.dragging()
-          ? "grabbing"
-          : "grab";
+      el.style.cursor =
+        (view === "iso" || tablesHere()) && hitItem()
+          ? mode === "edit"
+            ? "move"
+            : "pointer"
+          : walker.dragging()
+            ? "grabbing"
+            : "grab";
   });
   el.addEventListener("pointerup", (e) => {
     if (drag) {
@@ -924,7 +1015,7 @@ export function createFloor(container, hooks) {
     }
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
     down = null;
-    if (view !== "iso" && view !== "walk") return;
+    if (view !== "iso" && (view !== "walk" || !tablesHere())) return;
     setMv(e);
     const it = hitItem();
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
@@ -1046,15 +1137,24 @@ export function createFloor(container, hooks) {
       done();
     }
   }
-  /** The ceiling and lamps go once the camera rises above them. @param {THREE.Vector3} cam */
-  const underRoof = (cam) =>
-    cam.y < 3.25 &&
+  /**
+   * The ceiling and lamps go once the camera rises above them; leaving from upstairs, above the
+   * upper floor's. @param {THREE.Vector3} cam
+   */
+  const underRoof = (cam, high = false) =>
+    cam.y < (high ? UPSTAIRS.floor + UPSTAIRS.height - 0.1 : 3.25) &&
     Math.abs(cam.x) < layout.room.w / 2 + 0.3 &&
     Math.abs(cam.z) < layout.room.d / 2 + 0.3;
 
   /* ---------------------------------------------------------------- walking */
 
-  const me = { x: 0, z: 0, yaw: 0, pitch: -0.08, vx: 0, vz: 0, bob: 0 };
+  const me = { x: 0, z: 0, yaw: 0, pitch: -0.08, vx: 0, vz: 0, bob: 0, level: 0, lift: 0 };
+  /**
+   * A ride up or down the spiral stair: from where the walker stepped on, round the stair, to the
+   * landing at the other floor. `then` runs on arrival.
+   * @type {{ t0: number, up: boolean, from: { x: number, z: number }, then?: () => void } | null}
+   */
+  let climb = null;
   /** @type {{ t0: number, from: typeof me, to: { x: number, z: number, yaw: number, pitch: number } } | null} */
   let approach = null;
   const startSpot = () => ({ x: 0, z: layout.room.d / 2 - 1.4, yaw: 0, pitch: -0.1 });
@@ -1065,7 +1165,7 @@ export function createFloor(container, hooks) {
     return shotAt(eye.clone().addScaledVector(fwd, 4), eye, WALK_FOV);
   }
   function placeWalker() {
-    persp.position.set(me.x, EYE + Math.sin(me.bob) * 0.025, me.z);
+    persp.position.set(me.x, me.lift + EYE + Math.sin(me.bob) * 0.025, me.z);
     persp.rotation.set(me.pitch, me.yaw, 0, "YXZ");
     persp.fov = WALK_FOV;
     persp.near = 0.05;
@@ -1074,8 +1174,63 @@ export function createFloor(container, hooks) {
     fog.near = 45;
     fog.far = 260;
   }
+  /** Labels and tables are the hall's: upstairs, and on the way, they cannot be tapped. */
+  const tablesHere = () => view === "walk" && !me.level && !climb;
+  /** Starts up or down the stair. @param {boolean} up @param {() => void} [then] */
+  function startClimb(up, then) {
+    approach = null;
+    climb = { t0: now(), up, from: { x: me.x, z: me.z }, then };
+    me.vx = me.vz = 0;
+    labels.domElement.classList.add("hide");
+  }
+  /** Where the ride is, `e` of the way: in from the step-on point, round, out to the landing. */
+  function climbAt(/** @type {NonNullable<typeof climb>} */ c, /** @type {number} */ e) {
+    const st = /** @type {NonNullable<typeof stair>} */ (stair),
+      F = UPSTAIRS.floor,
+      out = UPSTAIRS.stairR + 0.55,
+      land = { x: st.x + Math.cos(st.a) * out, z: st.z + Math.sin(st.a) * out },
+      helix = (/** @type {number} */ u) => stairPath(st, c.up ? u : 1 - u),
+      a = { ...c.from, y: c.up ? 0 : F },
+      b = { ...land, y: c.up ? F : 0 },
+      mix = (p, q, k) => ({
+        x: p.x + (q.x - p.x) * k,
+        y: p.y + (q.y - p.y) * k,
+        z: p.z + (q.z - p.z) * k,
+      });
+    if (e < 0.12) return mix(a, helix(0), e / 0.12);
+    if (e > 0.88) return mix(helix(1), b, (e - 0.88) / 0.12);
+    return helix((e - 0.12) / 0.76);
+  }
+  /** @param {number} dt */
+  function climbStep(dt) {
+    const c = /** @type {NonNullable<typeof climb>} */ (climb),
+      k = clamp01((now() - c.t0) / 4.2),
+      e = inOut(k),
+      p = climbAt(c, e),
+      q = climbAt(c, Math.min(1, e + 0.02)),
+      turn = (from, to, rate) => {
+        const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+        return from + d * (1 - Math.exp(-dt * rate));
+      };
+    if (Math.hypot(q.x - p.x, q.z - p.z) > 1e-4)
+      me.yaw = turn(me.yaw, Math.atan2(-(q.x - p.x), -(q.z - p.z)), 7);
+    me.pitch += ((k < 0.9 ? (c.up ? 0.18 : -0.38) : -0.08) - me.pitch) * (1 - Math.exp(-dt * 4));
+    me.x = p.x;
+    me.z = p.z;
+    me.lift = p.y;
+    me.bob += dt * 7;
+    if (k >= 1) {
+      climb = null;
+      me.level = c.up ? 1 : 0;
+      me.lift = c.up ? UPSTAIRS.floor : 0;
+      if (!me.level) labels.domElement.classList.remove("hide");
+      c.then?.();
+    }
+    placeWalker();
+  }
   /** @param {number} dt */
   function walkStep(dt) {
+    if (climb) return climbStep(dt);
     const input = walker.read();
     if (approach) {
       if (input.forward || input.strafe || input.turn || input.wheel) approach = null;
@@ -1107,7 +1262,22 @@ export function createFloor(container, hooks) {
     // Coming to rest stops: a speed that only fades would keep the view and labels creeping.
     if (!input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
       me.vx = me.vz = 0;
-    const next = walkTo(layout, me.x + me.vx * dt, me.z + me.vz * dt, obstacles);
+    const wantX = me.x + me.vx * dt,
+      wantZ = me.z + me.vz * dt;
+    // Walking into the stair from its open side takes the walker up, or down.
+    if (stair && Math.hypot(me.vx, me.vz) > 0.4) {
+      const dx = wantX - stair.x,
+        dz = wantZ - stair.z,
+        side = Math.atan2(dz, dx) - stair.a,
+        inward = -(me.vx * dx + me.vz * dz) > 0;
+      if (
+        inward &&
+        Math.hypot(dx, dz) < UPSTAIRS.stairR + WALKER_R + (me.level ? 0.2 : 0.08) &&
+        Math.abs(Math.atan2(Math.sin(side), Math.cos(side))) < 0.75
+      )
+        return startClimb(!me.level);
+    }
+    const next = walkTo(layout, wantX, wantZ, me.level ? upperObs : obstacles, me.level ? 1 : 0);
     me.vx = (next.x - me.x) / Math.max(dt, 1e-3);
     me.vz = (next.z - me.z) / Math.max(dt, 1e-3);
     me.x = next.x;
@@ -1117,6 +1287,9 @@ export function createFloor(container, hooks) {
   }
   /** Walks up to a table and looks at it, leaving room for the panel. @param {SceneItem} it */
   function walkUpTo(it) {
+    // The tables are downstairs.
+    if (climb) return;
+    if (me.level) return startClimb(false, () => walkUpTo(it));
     const r = (TYPES[it.type]?.r || 1.5) + (isMobile() ? 1.6 : 1.2);
     let dx = me.x - it.x,
       dz = me.z - it.z;
@@ -1320,7 +1493,8 @@ export function createFloor(container, hooks) {
         const from = orthoShot();
         leaveIso();
         const spot = startSpot();
-        Object.assign(me, spot, { vx: 0, vz: 0, bob: 0 });
+        Object.assign(me, spot, { vx: 0, vz: 0, bob: 0, level: 0, lift: 0 });
+        climb = null;
         scenery.setDoor(1);
         applyShot(from);
         labels.domElement.classList.add("hide");
@@ -1348,7 +1522,10 @@ export function createFloor(container, hooks) {
         approach = null;
         rise = 0;
         const from = perspShot(),
-          a0 = ambience;
+          a0 = ambience,
+          high = me.lift > 1;
+        climb = null;
+        me.level = me.lift = 0;
         setView("move");
         labels.domElement.classList.add("hide");
         tween = {
@@ -1358,7 +1535,11 @@ export function createFloor(container, hooks) {
           marks: [0, 1],
           step(g, cam) {
             setAmbience(a0 * (1 - smooth(0.2, 0.9, g)));
-            showScenery({ outdoor: g < 0.95, sink: smooth(0, 0.4, g), overhead: underRoof(cam) });
+            showScenery({
+              outdoor: g < 0.95,
+              sink: smooth(0, 0.4, g),
+              overhead: underRoof(cam, high),
+            });
           },
           done: landIso,
         };
@@ -1367,7 +1548,7 @@ export function createFloor(container, hooks) {
     },
     /**
      * Colours each item: the view decides, the scene only draws.
-     * @param {(item: SceneItem) => { color: string, off?: boolean, pulse?: boolean, warn?: boolean, selected?: boolean }} styleOf
+     * @param {(item: SceneItem) => { color: string, off?: boolean, pulse?: boolean, busy?: boolean, warn?: boolean, selected?: boolean }} styleOf
      */
     paint(styleOf) {
       lastStyle = styleOf;
@@ -1380,6 +1561,7 @@ export function createFloor(container, hooks) {
         }
         if (!it.ringMat || !it.glowMat || !it.label) return;
         it.pulse = Boolean(s.pulse);
+        if (it.party) it.party.visible = Boolean(s.busy) && mode !== "edit";
         it.ringMat.color.set(s.color);
         it.glowMat.color.set(s.color);
         it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16 * k;

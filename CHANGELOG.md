@@ -38,6 +38,9 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - The floor plan gains a menu board and fairy lights on its walls.
 - The café looks real on devices with a GPU: oak parquet, plaster walls, wooden tables, upholstered seats, a marble bar, a brick façade and stone pavements, all drawn in code with no downloads; the light of a room reflected in them, soft shadows and shade under furniture, and rounded furniture edges. Devices without a GPU keep the plain look.
 - With reduced motion, free tables glow steadily instead of pulsing and the pin stands still, so an idle floor plan is not redrawn.
+- Booked tables have guests sitting at them with their coffee, and a barista stands behind the bar. The bar has a lit pastry case, a till and, where there is room, a back counter with shelves of cups, jars and syrups. Paintings, a pink neon and shelves of books and plants hang on the walls.
+- The front has lettering on its windows and an upper storey with lit, curtained windows and a balcony over the sign. A terrace gets a pergola with string lights, patio heaters and olive trees. The street has parked cars, a car passing, bicycles, a flower cart and people walking by.
+- A spiral stair leads to an upper floor, for show: walking into it climbs to a room of café tables, most of them taken, a lounge by the windows and a bookcase. Its tables are not booked, and the floor plan and editor stay one floor. The stair stands in a free corner of the hall, or along a wall; a hall with no free spot, or smaller than 7 by 6 metres, has no upper floor.
 
 ### Changed: the booking page is the café's 3D floor
 

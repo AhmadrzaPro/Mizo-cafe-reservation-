@@ -184,6 +184,7 @@ function repaint() {
       color: sel ? COL.sel : COL[st],
       off: st === "off" && !sel,
       pulse: st === "free" && !sel,
+      busy: st === "busy" && !sel,
     };
   });
 }

@@ -5,51 +5,61 @@
 // the room or on the street.
 import * as THREE from "three";
 import { fit } from "./surfaces.js";
-import { DOOR_HALF } from "./model.js";
+import { FONT, canvasTexture, glowTexture, whenFont } from "./paint.js";
+import { DOOR_HALF, stairSpot } from "./model.js";
+import { peopleMaterial } from "./people.js";
+import { wallBlockers, wallDressing, windowLettering } from "./interior.js";
+import { streetLife, terraceDressing } from "./street.js";
+import { slabShape, spiralStair, upperFloor } from "./upstairs.js";
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/** A soft round spot, for halos, dust and steam. */
-function glowTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")),
-    grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(0.25, "rgba(255,255,255,0.55)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/**
- * Draws on a canvas and returns it as a texture; `draw` may run again later (once the font loads).
- * @param {number} w @param {number} h @param {(g: CanvasRenderingContext2D, w: number, h: number) => void} draw
- */
-function canvasTexture(w, h, draw) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")),
-    t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  const redraw = () => {
-    g.clearRect(0, 0, w, h);
-    draw(g, w, h);
-    t.needsUpdate = true;
-  };
-  redraw();
-  return { texture: t, redraw };
-}
-const FONT = '"Vazirmatn", Tahoma, sans-serif';
-/** Runs `then` once the page's Persian font can draw on a canvas. */
-function whenFont(then) {
-  const fonts = /** @type {any} */ (document).fonts;
-  if (fonts?.load) fonts.load(`800 64px ${FONT}`).then(then, () => {});
+/** A lit room behind a window with its curtains half drawn, seen from the street. @param {CanvasRenderingContext2D} g */
+function drawLitWindow(g, w, h) {
+  const bg = g.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#ffe2b0");
+  bg.addColorStop(1, "#d98f52");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  // A lamp's glow, and the shadow of a plant on the sill.
+  const lamp = g.createRadialGradient(w * 0.5, h * 0.25, 4, w * 0.5, h * 0.25, w * 0.6);
+  lamp.addColorStop(0, "rgba(255,248,225,0.9)");
+  lamp.addColorStop(1, "rgba(255,248,225,0)");
+  g.fillStyle = lamp;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(60,40,25,0.55)";
+  for (let i = 0; i < 5; i++) {
+    g.beginPath();
+    g.ellipse(
+      w * (0.3 + i * 0.05),
+      h * (0.74 - (i % 2) * 0.05),
+      w * 0.07,
+      h * 0.04,
+      i * 0.6,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+  g.fillRect(w * 0.27, h * 0.8, w * 0.16, h * 0.2);
+  // Curtains, gathered to the sides.
+  for (const s of [0, 1]) {
+    const x0 = s ? w * 0.8 : 0,
+      cg = g.createLinearGradient(x0, 0, x0 + w * 0.2, 0);
+    cg.addColorStop(0, "#8c3a2c");
+    cg.addColorStop(0.5, "#b3523d");
+    cg.addColorStop(1, "#7a3024");
+    g.fillStyle = cg;
+    g.fillRect(x0, 0, w * 0.2, h);
+  }
+  // The frame and its cross.
+  g.fillStyle = "#2a1d15";
+  g.fillRect(0, 0, w, 10);
+  g.fillRect(0, h - 10, w, 10);
+  g.fillRect(0, 0, 10, h);
+  g.fillRect(w - 10, 0, 10, h);
+  g.fillRect(w / 2 - 5, 0, 10, h);
+  g.fillRect(0, h * 0.42, w, 8);
 }
 
 /** @param {CanvasRenderingContext2D} g @param {string} name */
@@ -154,15 +164,12 @@ function drawBlock(g, w, h) {
 
 /**
  * @param {THREE.Scene} scene
- * @param {(c: THREE.ColorRepresentation, o?: object) => THREE.MeshStandardMaterial} M
- */
-/**
- * @param {THREE.Scene} scene
  * @param {(c: THREE.ColorRepresentation, o?: object) => THREE.MeshStandardMaterial} M a plain material
  * @param {(kind: import("./surfaces.js").Kind, c: THREE.ColorRepresentation, o?: object) => THREE.MeshStandardMaterial} S
  *   a material of a real surface (plain without a GPU)
+ * @param {{ rich: boolean }} o without a GPU, fewer people walk by
  */
-export function createScenery(scene, M, S) {
+export function createScenery(scene, M, S, { rich }) {
   const glow = glowTexture();
   /** Everything built for one room, removed together when the room changes. */
   let root = new THREE.Group();
@@ -353,6 +360,9 @@ export function createScenery(scene, M, S) {
     }
     // Rooftops behind the café, darker, so the sky line is not empty.
     box(cutaway, w + 2, 7, 4, 0, 3.5, -d / 2 - 3.5, M("#2e2933"));
+    // Cars, bicycles, a flower cart and passers-by.
+    life = streetLife(room, zFront, { plain: !rich });
+    outdoor.add(life.group);
   }
 
   /** The front of the café: walls of glass, a door that opens, the sign and the awnings. */
@@ -376,6 +386,7 @@ export function createScenery(scene, M, S) {
         box(cutaway, 0.34, 2.1, 0.4, x, 1.67, zf, trimM);
       }
       box(cutaway, sideW - 0.2, 2.05, 0.06, cx, 1.66, zf, windowM, false);
+      cutaway.add(windowLettering(cx, 1.2, zf + 0.045, sideW - 0.6, s));
       // A striped awning over the windows.
       const aw = sideW - 0.6,
         stripes = canvasTexture(256, 64, (g, cw, ch) => {
@@ -402,6 +413,7 @@ export function createScenery(scene, M, S) {
     }
     box(cutaway, W, H - 2.72, 0.42, 0, 2.72 + (H - 2.72) / 2, zf, wallM);
     box(cutaway, W + 0.2, 0.14, 0.6, 0, H + 0.07, zf + 0.05, trimM);
+    upperFacade(W, zf, H, wallM, trimM);
     // The neon sign over the door.
     neonM.map?.dispose();
     const sign = canvasTexture(1024, 256, (g, cw, ch) => drawSign(g, cw, ch, brand));
@@ -497,14 +509,107 @@ export function createScenery(scene, M, S) {
 
   /** @type {THREE.MeshStandardMaterial[]} */
   let windowsGlass = [];
+  /** The pink neon on the back wall, brighter at dusk. @type {THREE.MeshStandardMaterial | null} */
+  let insideNeon = null;
+  /** The terrace heaters' glow. @type {THREE.MeshStandardMaterial | null} */
+  let heat = null;
+  /** The upper storey's lit windows, brighter at dusk. @type {THREE.MeshStandardMaterial[]} */
+  let upperGlass = [];
+  /** The upstairs room's lamps, on bright devices. @type {THREE.PointLight[]} */
+  let upperLights = [];
+  /** The street's moving parts. @type {{ group: THREE.Group, update: (t: number) => void } | null} */
+  let life = null;
 
-  /** The ceiling with beams, warm lights, and dust in the air. */
-  function ceiling(room) {
-    const { w, d } = room;
-    box(overhead, w + 0.4, 0.12, d + 0.4, 0, 3.36, 0, S("wood", "#5a4030"), false);
-    const beam = S("wood", "#3a2a1f");
-    for (let x = -w / 2 + 1; x < w / 2; x += 2.4)
-      box(overhead, 0.18, 0.2, d + 0.4, x, 3.2, 0, beam, false);
+  /**
+   * The upper storey of the front: lit windows with curtains, and a balcony with flowers over the
+   * sign. @param {THREE.Material} wallM @param {THREE.Material} trimM
+   */
+  function upperFacade(W, zf, H, wallM, trimM) {
+    const top = 7.3;
+    box(cutaway, W, top - H - 0.14, 0.42, 0, H + 0.14 + (top - H - 0.14) / 2, zf, wallM);
+    box(cutaway, W + 0.3, 0.22, 0.62, 0, top + 0.11, zf + 0.06, trimM);
+    const tex = canvasTexture(256, 320, drawLitWindow).texture,
+      lit = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: "#ffffff",
+        emissiveIntensity: 0.3,
+        roughness: 0.3,
+      });
+    upperGlass.push(lit);
+    // An odd count, so the balcony's door is in the middle, over the sign.
+    const n = Math.max(3, Math.floor(W / 3.4)) | 1,
+      sill = S("stone", "#cbbfae");
+    for (let i = 0; i < n; i++) {
+      const x = -W / 2 + ((i + 0.5) * W) / n;
+      // The middle opens onto the balcony; the others are windows with a flower box.
+      const mid = i === (n - 1) / 2,
+        h = mid ? 2.15 : 1.6,
+        y = mid ? H + 0.35 + h / 2 : 5.7;
+      box(cutaway, 1.3, h, 0.46, x, y, zf, lit, false);
+      box(cutaway, 1.5, 0.12, 0.5, x, y + h / 2 + 0.06, zf + 0.02, trimM, false);
+      if (mid) continue;
+      box(cutaway, 1.5, 0.08, 0.36, x, y - h / 2 - 0.04, zf + 0.24, sill);
+      box(cutaway, 1.2, 0.2, 0.22, x, y - h / 2 + 0.06, zf + 0.33, S("wood", "#5a3a24"));
+      for (let k = 0; k < 6; k++) {
+        const b = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.11 + (k % 3) * 0.02, 0),
+          M(k % 2 ? "#4d7f55" : "#c0465a"),
+        );
+        b.position.set(x - 0.5 + k * 0.2, y - h / 2 + 0.22, zf + 0.34);
+        cutaway.add(b);
+      }
+    }
+    // The balcony: a stone slab, iron railing and pots.
+    const bw = Math.min(3.2, W / n + 0.6);
+    box(cutaway, bw, 0.14, 0.9, 0, H + 0.28, zf + 0.62, sill);
+    const iron = M("#1e1a17", { roughness: 0.5, metalness: 0.5 });
+    box(cutaway, bw, 0.05, 0.05, 0, H + 1.33, zf + 1.04, iron);
+    box(cutaway, bw, 0.04, 0.04, 0, H + 0.45, zf + 1.04, iron);
+    for (let x = -bw / 2 + 0.05; x <= bw / 2; x += 0.16)
+      box(cutaway, 0.025, 0.9, 0.025, x, H + 0.88, zf + 1.04, iron, false);
+    for (const s of [-1, 1]) {
+      box(cutaway, 0.05, 1, 0.85, (s * bw) / 2, H + 0.85, zf + 0.62, iron, false);
+      box(cutaway, 0.4, 0.4, 0.4, s * (bw / 2 - 0.35), H + 0.55, zf + 0.7, S("plaster", "#b9825f"));
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), M("#4d7f55"));
+      bush.position.set(s * (bw / 2 - 0.35), H + 0.95, zf + 0.7);
+      bush.castShadow = true;
+      cutaway.add(bush);
+    }
+  }
+
+  /**
+   * The ceiling with beams, warm lights, and dust in the air; with a stairwell when there is an
+   * upper floor. @param {import("./model.js").Room} room
+   * @param {{ x: number, z: number, a: number } | null} stair
+   */
+  function ceiling(room, stair) {
+    const { w, d } = room,
+      ceilM = S("wood", "#5a4030");
+    if (stair) {
+      const geo = new THREE.ExtrudeGeometry(slabShape(w, d, stair), {
+        depth: 0.15,
+        bevelEnabled: false,
+        curveSegments: 40,
+      }).rotateX(-Math.PI / 2);
+      const slab = new THREE.Mesh(fit(geo, ceilM), ceilM);
+      slab.position.y = 3.3;
+      slab.receiveShadow = true;
+      overhead.add(slab);
+    } else box(overhead, w + 0.4, 0.12, d + 0.4, 0, 3.36, 0, ceilM, false);
+    const beam = S("wood", "#3a2a1f"),
+      hole = stair ? 1.2 : 0;
+    for (let x = -w / 2 + 1; x < w / 2; x += 2.4) {
+      // A beam stops either side of the stairwell.
+      if (stair && Math.abs(x - stair.x) < hole) {
+        const z0 = -d / 2 - 0.2,
+          z1 = d / 2 + 0.2,
+          a = stair.z - hole,
+          b = stair.z + hole;
+        if (a > z0) box(overhead, 0.18, 0.2, a - z0, x, 3.2, (z0 + a) / 2, beam, false);
+        if (b < z1) box(overhead, 0.18, 0.2, z1 - b, x, 3.2, (b + z1) / 2, beam, false);
+      } else box(overhead, 0.18, 0.2, d + 0.4, x, 3.2, 0, beam, false);
+    }
     const n = Math.max(2, Math.min(4, Math.round((w * d) / 55)));
     roomLights = Array.from({ length: n }, (_, i) => {
       const l = new THREE.PointLight("#ffc77d", 0, Math.max(w, d) * 0.9, 1.4);
@@ -537,8 +642,12 @@ export function createScenery(scene, M, S) {
     overhead.add(dust);
   }
 
-  /** Fairy lights along the top of the back and left walls, and the menu board: always there. */
-  function walls(room) {
+  /**
+   * Fairy lights along the top of the back and left walls, the menu board, paintings and a neon:
+   * always there.
+   * @param {import("./model.js").Room} room @param {import("./model.js").FloorLayout} layout
+   */
+  function walls(room, layout) {
     const { w, d } = room;
     const pts = [];
     const run = (from, to, sag) => {
@@ -583,6 +692,15 @@ export function createScenery(scene, M, S) {
     face.position.z = 0.035;
     board.add(face);
     root.add(board);
+    // Paintings, a neon and a shelf on the walls.
+    const dressing = wallDressing(room, {
+      M,
+      seed: Math.round(w * 7 + d * 13),
+      menuZ: board.position.z,
+      blocked: wallBlockers(layout),
+    });
+    root.add(dressing.group);
+    insideNeon = dressing.neon;
   }
 
   const api = {
@@ -596,12 +714,31 @@ export function createScenery(scene, M, S) {
       root.add(outdoor, cutaway, overhead);
       scene.add(root);
       windowsGlass = [windowM];
+      upperGlass = [];
+      upperLights = [];
       steam = [];
       sky();
       street(layout.room);
+      const terrace = terraceDressing(layout, { S, bulb: fairyM });
+      outdoor.add(terrace.group);
+      heat = terrace.heat;
       facade(layout.room, layout);
-      ceiling(layout.room);
-      walls(layout.room);
+      const stair = stairSpot(layout);
+      ceiling(layout.room, stair);
+      if (stair) {
+        overhead.add(spiralStair(stair, { S, rich }));
+        const upper = upperFloor(layout, stair, {
+          M,
+          S,
+          rich,
+          pendant: (g) => api.pendant(g),
+          people: peopleMaterial(),
+          litWindow: upperGlass[0],
+        });
+        overhead.add(upper.group);
+        upperLights = upper.lights;
+      }
+      walls(layout.room, layout);
       api.setAmbience(ambience);
       api.show(shown);
       api.setDoor(door);
@@ -633,11 +770,14 @@ export function createScenery(scene, M, S) {
       fairyM.emissiveIntensity = lerp(0.5, 3.2, a);
       haloM.opacity = lerp(0, 0.85, a);
       neonM.emissiveIntensity = lerp(0.7, 1.05, a);
+      if (insideNeon) insideNeon.emissiveIntensity = lerp(0.9, 1.6, a);
+      if (heat) heat.emissiveIntensity = lerp(0.3, 2.4, a);
       neonM.color.setScalar(lerp(1, 0.2, a));
       windowsGlass.forEach((m) => (m.emissiveIntensity = lerp(0, 0.9, a)));
+      upperGlass.forEach((m) => (m.emissiveIntensity = lerp(0.25, 1.1, a)));
       // A light at zero still costs every pixel its sum, and without a GPU that slows the
       // floor plan a lot: the lamps exist only while they are on.
-      roomLights.forEach((l) => {
+      [...roomLights, ...upperLights].forEach((l) => {
         l.intensity = lerp(0, 9, a);
         l.visible = a > 0;
       });
@@ -679,6 +819,7 @@ export function createScenery(scene, M, S) {
     },
     /** Moves the dust and steam; only while the camera is inside or outside, not in the dollhouse. */
     update(/** @type {number} */ t) {
+      if (life && outdoor.visible) life.update(t);
       if (dust && overhead.visible) {
         const attr = /** @type {THREE.BufferAttribute} */ (dust.geometry.getAttribute("position")),
           base = dust.userData.base,
@@ -705,14 +846,16 @@ export function createScenery(scene, M, S) {
           mesh.geometry.dispose();
         const own = [mesh.material]
           .flat()
-          .filter((m) => m && ![bulbM, haloM, fairyM, windowM, neonM, shadeM, brassM].includes(m));
+          .filter(
+            (m) => m && ![bulbM, haloM, fairyM, windowM, neonM, shadeM, brassM, cordM].includes(m),
+          );
         own.forEach((m) => {
           const tex = /** @type {any} */ (m).map;
           if (tex && tex !== glow && tex !== neonM.map) tex.dispose();
           m.dispose();
         });
       });
-      roomLights.forEach((l) => l.dispose());
+      [...roomLights, ...upperLights].forEach((l) => l.dispose());
       doorLight?.dispose();
       roomLights = [];
       doorLight = null;

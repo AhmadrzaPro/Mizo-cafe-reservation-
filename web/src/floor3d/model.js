@@ -145,43 +145,94 @@ export const DOOR_HALF = 1.3;
 /** The walker's body radius, in metres. */
 export const WALKER_R = 0.3;
 
+/** The bar's back counter and shelves stand this far behind it, in the bar's own frame. */
+export const BACK_BAR = { z: -1.78, half: 2.6, depth: 0.55 };
+
+/** A point in a decor item's own frame, in the room. @param {FloorItem} it */
+function toRoom(it, lx, lz) {
+  const a = (-(it.rot || 0) * Math.PI) / 180;
+  return {
+    x: it.x + Math.cos(a) * lx + Math.sin(a) * lz,
+    z: it.z - Math.sin(a) * lx + Math.cos(a) * lz,
+  };
+}
+
 /**
- * What a walker bumps into: a circle per table, plant and pot by the door, and a row of circles
- * along a bar, turned with it.
+ * Whether a bar has room behind it for its back counter and shelves: they stand only where they
+ * stay inside the hall.
+ * @param {FloorLayout} layout @param {FloorItem} bar
+ */
+export function backBarFits(layout, bar) {
+  const { w, d } = layout.room,
+    back = BACK_BAR.z - BACK_BAR.depth / 2;
+  return [-BACK_BAR.half, BACK_BAR.half].every((lx) => {
+    const p = toRoom(bar, lx, back);
+    return Math.abs(p.x) <= w / 2 - 0.05 && p.z >= -d / 2 + 0.05 && p.z <= d / 2 - 0.05;
+  });
+}
+
+/**
+ * What stands on a terrace besides its tables: a patio heater in each front corner and an olive
+ * tree in each back corner, by the café's wall.
+ * @param {FloorLayout} layout @returns {{ kind: "heater" | "tree", x: number, z: number }[]}
+ */
+export function terraceProps(layout) {
+  const { w, d, terrace } = layout.room;
+  if (terrace < 2) return [];
+  return [-1, 1].flatMap((s) => [
+    { kind: /** @type {const} */ ("heater"), x: s * (w / 2 - 0.7), z: d / 2 + terrace - 0.7 },
+    { kind: /** @type {const} */ ("tree"), x: s * (w / 2 - 0.7), z: d / 2 + 0.9 },
+  ]);
+}
+
+/**
+ * What a walker bumps into downstairs: a circle per table, plant and pot by the door; a row of
+ * circles along a bar, turned with it, and behind it the barista and the back counter; the
+ * terrace's heaters and trees; and the spiral stair.
  * @param {FloorLayout} layout
  * @returns {{ x: number, z: number, r: number }[]}
  */
 export function walkObstacles(layout) {
+  const out = groundObstacles(layout),
+    stair = stairSpot(layout);
+  if (stair) out.push({ x: stair.x, z: stair.z, r: UPSTAIRS.stairR });
+  return out;
+}
+
+/** The ground floor's obstacles, before the stair finds its corner among them. @param {FloorLayout} layout */
+function groundObstacles(layout) {
   /** @type {{ x: number, z: number, r: number }[]} */
   const out = [];
   for (const it of layout.items) {
     if (it.kind === "table") out.push({ x: it.x, z: it.z, r: (TYPES[it.type]?.r || 1.5) * 0.8 });
     else if (it.type === "plant") out.push({ x: it.x, z: it.z, r: 0.55 });
     else if (it.type === "bar") {
-      const a = (-(it.rot || 0) * Math.PI) / 180;
-      for (let s = -2.8; s <= 2.81; s += 0.7)
-        out.push({
-          x: it.x + Math.cos(a) * s + Math.sin(a) * 0.15,
-          z: it.z - Math.sin(a) * s + Math.cos(a) * 0.15,
-          r: 0.75,
-        });
+      for (let s = -2.8; s <= 2.81; s += 0.7) out.push({ ...toRoom(it, s, 0.15), r: 0.75 });
+      // Behind it, the barista and the back counter.
+      out.push({ ...toRoom(it, 0.9, -0.85), r: 0.3 });
+      if (backBarFits(layout, it))
+        for (let s = -2.4; s <= 2.41; s += 0.6) out.push({ ...toRoom(it, s, BACK_BAR.z), r: 0.35 });
     }
   }
   if (layout.room.terrace > 0)
     for (const s of [-1, 1])
       out.push({ x: s * (DOOR_HALF + 0.75), z: layout.room.d / 2 + 0.75, r: 0.4 });
+  for (const p of terraceProps(layout)) out.push({ x: p.x, z: p.z, r: 0.45 });
   return out;
 }
 
 /**
  * Where a walker who tried to step to (x, z) ends up: inside the hall and terrace, through the
- * door but not the façade beside it, and outside every obstacle.
+ * door but not the façade beside it, and outside every obstacle. Upstairs (`level` 1) the room
+ * has walls all round.
  * @param {FloorLayout} layout @param {number} x @param {number} z
  * @param {{ x: number, z: number, r: number }[]} [obstacles]
+ * @param {0 | 1} [level]
  * @returns {{ x: number, z: number }}
  */
-export function walkTo(layout, x, z, obstacles = walkObstacles(layout)) {
-  const { w, d, terrace } = layout.room,
+export function walkTo(layout, x, z, obstacles = walkObstacles(layout), level = 0) {
+  const { w, d } = layout.room,
+    terrace = level ? 0 : layout.room.terrace,
     r = WALKER_R,
     front = d / 2;
   for (let pass = 0; pass < 3; pass++) {
@@ -200,6 +251,10 @@ export function walkTo(layout, x, z, obstacles = walkObstacles(layout)) {
     }
     x = Math.max(-w / 2 + r + 0.1, Math.min(w / 2 - r - 0.1, x));
     z = Math.max(-d / 2 + r + 0.1, Math.min(front + Math.max(0, terrace - 0.4) - r, z));
+    if (level) {
+      z = Math.min(front - r - 0.1, z);
+      continue;
+    }
     // The façade: a wall at the front, open only at the door.
     if (Math.abs(z - front) < r + 0.15 && Math.abs(x) > DOOR_HALF - r) {
       if (Math.abs(x) < DOOR_HALF + 0.2) x = Math.sign(x) * (DOOR_HALF - r);
@@ -207,4 +262,141 @@ export function walkTo(layout, x, z, obstacles = walkObstacles(layout)) {
     }
   }
   return { x, z };
+}
+
+/* ------------------------------------------------------------ the upper floor */
+
+/**
+ * The upper floor, for show: its floor's height above the hall's, its own height, and the radius
+ * of the spiral stair that climbs to it.
+ */
+export const UPSTAIRS = { floor: 3.45, height: 3.3, stairR: 1.05 };
+
+/**
+ * Where the spiral stair stands: a corner, or else a spot along a wall, clear of every table, the
+ * bar, a VIP area and the menu board, with room to step on from the hall. `a` is the way out of
+ * the stair, into the room, as an angle in the x-z plane (x = cos a, z = sin a); the stair is
+ * entered and left from that side, downstairs and up. Null in a hall too small for one.
+ * @param {FloorLayout} layout @returns {{ x: number, z: number, a: number } | null}
+ */
+export function stairSpot(layout) {
+  const { w, d } = layout.room,
+    R = UPSTAIRS.stairR,
+    m = R + 0.25;
+  if (w < 7 || d < 6) return null;
+  const obs = groundObstacles(layout),
+    vips = layout.items.filter((it) => it.type === "vip"),
+    menuZ = Math.min(-d / 2 + 2.4, 0);
+  /** @type {[number, number][]} */
+  const spots = [
+    [-w / 2 + m, -d / 2 + m],
+    [w / 2 - m, -d / 2 + m],
+  ];
+  for (let x = -w / 2 + m + 0.5; x < w / 2 - m; x += 0.5) spots.push([x, -d / 2 + m]);
+  for (let z = -d / 2 + m + 0.5; z < d / 2 - 3; z += 0.5)
+    spots.push([-w / 2 + m, z], [w / 2 - m, z]);
+  for (const [x, z] of spots) {
+    const a = Math.atan2(-z, -x),
+      ex = x + Math.cos(a) * (R + 0.75),
+      ez = z + Math.sin(a) * (R + 0.75);
+    if (x < -w / 2 + m + 0.01 && Math.abs(z - menuZ) < 1.2 + R) continue;
+    if (obs.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + R + 0.15)) continue;
+    if (obs.some((o) => Math.hypot(ex - o.x, ez - o.z) < o.r + WALKER_R + 0.1)) continue;
+    if (
+      vips.some(
+        (v) =>
+          Math.abs(x - v.x) < (v.w || 4) / 2 + R + 0.1 &&
+          Math.abs(z - v.z) < (v.d || 3) / 2 + R + 0.1,
+      )
+    )
+      continue;
+    return { x, z, a };
+  }
+  return null;
+}
+
+/**
+ * @typedef {{ kind: "table", x: number, z: number, seats: 2 | 4, busy: boolean, rot: number } |
+ *   { kind: "lounge" | "shelf" | "plant", x: number, z: number, rot: number }} UpperThing
+ */
+
+/**
+ * What stands upstairs, the same every time for a layout: café tables on a grid, most taken, a
+ * lounge with a sofa by the front windows, a bookcase on a wall and plants in the corners, all
+ * clear of the stairwell and its landing.
+ * @param {FloorLayout} layout @param {{ x: number, z: number, a: number }} stair
+ * @returns {UpperThing[]}
+ */
+export function upperPlan(layout, stair) {
+  const { w, d } = layout.room,
+    R = UPSTAIRS.stairR,
+    land = {
+      x: stair.x + Math.cos(stair.a) * (R + 0.8),
+      z: stair.z + Math.sin(stair.a) * (R + 0.8),
+    };
+  let seed = Math.round(w * 31 + d * 17 + stair.x * 7 + stair.z * 3) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  /** @type {UpperThing[]} */
+  const out = [];
+  const free = (x, z, r) =>
+    Math.hypot(x - stair.x, z - stair.z) > R + r + 0.5 &&
+    Math.hypot(x - land.x, z - land.z) > r + 0.9 &&
+    out.every((o) => Math.hypot(x - o.x, z - o.z) > r + reach(o) + 0.5);
+  // The bookcase, on the right wall if the stair leaves it free, else on the left.
+  for (const s of [1, -1]) {
+    const x = s * (w / 2 - 0.3);
+    if (free(x, 0, 1.4)) {
+      out.push({ kind: "shelf", x, z: 0, rot: s > 0 ? 90 : -90 });
+      break;
+    }
+  }
+  // The lounge by the front windows, on the side away from the stair.
+  for (const s of [stair.x > 0 ? -1 : 1, stair.x > 0 ? 1 : -1]) {
+    const x = s * (w / 2 - 2),
+      z = d / 2 - 1.7;
+    if (free(x, z, 1.4)) {
+      out.push({ kind: "lounge", x, z, rot: 0 });
+      break;
+    }
+  }
+  for (let z = -d / 2 + 1.6; z <= d / 2 - 1.4; z += 2.7)
+    for (let x = -w / 2 + 1.6; x <= w / 2 - 1.4; x += 2.7) {
+      const seats = rand() < 0.45 ? 2 : 4;
+      if (!free(x, z, seats === 2 ? 0.9 : 1.15)) continue;
+      out.push({ kind: "table", x, z, seats, busy: rand() < 0.75, rot: rand() < 0.5 ? 0 : 45 });
+    }
+  for (const [x, z] of [
+    [-w / 2 + 0.55, -d / 2 + 0.55],
+    [w / 2 - 0.55, -d / 2 + 0.55],
+    [-w / 2 + 0.55, d / 2 - 0.55],
+    [w / 2 - 0.55, d / 2 - 0.55],
+  ])
+    if (free(x, z, 0.35)) out.push({ kind: "plant", x, z, rot: 0 });
+  return out;
+}
+
+/** How far a thing upstairs reaches from its centre. @param {UpperThing} o */
+function reach(o) {
+  if (o.kind === "table") return o.seats === 2 ? 0.9 : 1.15;
+  return o.kind === "lounge" ? 1.4 : o.kind === "shelf" ? 0.4 : 0.35;
+}
+
+/**
+ * What a walker bumps into upstairs: the railing round the stairwell, and every thing there; the
+ * bookcase as a row of circles along its wall.
+ * @param {UpperThing[]} plan @param {{ x: number, z: number }} stair
+ */
+export function upperObstacles(plan, stair) {
+  const out = [{ x: stair.x, z: stair.z, r: UPSTAIRS.stairR + 0.12 }];
+  for (const o of plan) {
+    if (o.kind !== "shelf") {
+      out.push({ x: o.x, z: o.z, r: reach(o) * 0.85 });
+      continue;
+    }
+    for (let s = -1.4; s <= 1.41; s += 0.7) out.push({ x: o.x, z: o.z + s, r: 0.35 });
+  }
+  return out;
 }
