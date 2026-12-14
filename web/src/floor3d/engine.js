@@ -107,7 +107,8 @@ function blendShot(a, b, t) {
 /**
  * @param {HTMLElement} container
  * @param {{ onPick: (item: SceneItem) => void, onEmpty: () => void,
- *   onDragEnd: (item: SceneItem, moved: boolean) => void, onView?: (view: View) => void }} hooks
+ *   onDragEnd: (item: SceneItem, moved: boolean) => void, onView?: (view: View) => void,
+ *   onMenu?: (state: string, columns: number) => void }} hooks
  */
 export function createFloor(container, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1034,10 +1035,24 @@ export function createFloor(container, hooks) {
     down = null;
     if (view !== "iso" && view !== "walk") return;
     setMv(e);
-    // Walking, a tap on a table books it; anywhere else, the walker goes there.
-    const it = view === "iso" || tablesHere() ? hitItem() : undefined;
+    // Reading the menu: a tap at either side of a narrow screen moves to the column there.
+    if (view === "walk" && menuView) {
+      const r = el.getBoundingClientRect(),
+        at = (e.clientX - r.left) / r.width;
+      if (menuView.open && at < 0.25) menuColumn(1);
+      else if (menuView.open && at > 0.75) menuColumn(-1);
+      return;
+    }
+    // Walking, a tap on a table books it; on the menu board, opens it; anywhere else, the
+    // walker goes there.
+    const it = view === "iso" || tablesHere() ? hitItem() : undefined,
+      board = view === "walk" && tablesHere() ? scenery.menuBoard() : null,
+      onBoard = board && ray.intersectObject(board.face, false)[0];
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
-    else {
+    else if (onBoard && onBoard.distance < 9) {
+      hooks.onEmpty();
+      openMenu(true);
+    } else {
       hooks.onEmpty();
       if (view === "walk") walkToward(ray.ray);
     }
@@ -1071,6 +1086,10 @@ export function createFloor(container, hooks) {
     if (view === next) return;
     view = next;
     container.dataset.view = next;
+    if (next !== "walk") {
+      menuView = null;
+      setMenuState("");
+    }
     controls.enabled = next === "iso";
     walker.enable(next === "walk");
     if (next !== "iso") fly = null;
@@ -1264,6 +1283,100 @@ export function createFloor(container, hooks) {
     }
     placeWalker();
   }
+  /**
+   * Looking at the menu board up close: `k` runs from 0 (the walker's own view) to 1 (the board
+   * filling the screen) and back when `open` turns false. On a narrow screen one column shows at
+   * a time: `col` 0 is the right one, and `pan` eases towards it.
+   * @type {{ open: boolean, k: number, col: number, pan: number, swipe: number, swiped: boolean } | null}
+   */
+  let menuView = null;
+  /** "" in the walk, "near" close to the board and facing it, "open" looking at it up close. */
+  let menuState = "";
+  let menuCols = 0;
+  function setMenuState(/** @type {string} */ next) {
+    const cols = next === "open" ? menuPose(0).cols : 0;
+    if (menuState === next && menuCols === cols) return;
+    menuState = next;
+    menuCols = cols;
+    container.dataset.menu = next;
+    hooks.onMenu?.(next, cols);
+  }
+  /** Where the camera stands to read the board: back from the wall far enough to fit it, or one column. */
+  function menuPose(/** @type {number} */ col) {
+    const b = /** @type {NonNullable<ReturnType<typeof scenery.menuBoard>>} */ (
+        scenery.menuBoard()
+      ),
+      t = Math.tan((WALK_FOV * Math.PI) / 360),
+      a = persp.aspect,
+      fitH = (b.h * 1.12) / 2 / t,
+      wide = a >= 1.25,
+      dist = wide
+        ? Math.max(fitH, (b.w * 1.06) / 2 / (t * a))
+        : Math.max(fitH * 0.94, ((b.w / 3) * 0.56) / (t * a)),
+      // The columns run from the right as one faces the wall (-z) to the left (+z).
+      pan = wide ? 0 : ((col - 1) * b.w) / 3;
+    return { x: b.x + dist, y: b.y, z: b.z, pan, cols: wide ? 1 : 3 };
+  }
+  const nearMenu = () => {
+    const b = scenery.menuBoard();
+    if (!b || me.level || climb || view !== "walk") return false;
+    return me.x - b.x < 4.6 && Math.abs(me.z - b.z) < b.w / 2 + 1.2 && Math.sin(me.yaw) > 0.45;
+  };
+  function openMenu(/** @type {boolean} */ on) {
+    if (view !== "walk" || !scenery.menuBoard()) return;
+    if (on) {
+      if (me.level || climb) return;
+      if (menuView) return void (menuView.open = true);
+      approach = null;
+      dropGoal();
+      me.vx = me.vz = 0;
+      menuView = { open: true, k: 0, col: 0, pan: menuPose(0).pan, swipe: 0, swiped: false };
+      labels.domElement.classList.add("hide");
+      setMenuState("open");
+    } else if (menuView) menuView.open = false;
+  }
+  /** Turns to the board, or back, and pans between columns on a narrow screen. @param {number} dt */
+  function menuStep(dt) {
+    const mvw = /** @type {NonNullable<typeof menuView>} */ (menuView),
+      input = walker.read(),
+      pose = menuPose(mvw.col);
+    if (mvw.open && (input.forward || input.strafe || input.turn)) mvw.open = false;
+    if (mvw.open && pose.cols > 1 && walker.dragging()) {
+      mvw.swipe += input.dx;
+      if (!mvw.swiped && Math.abs(mvw.swipe) > 40) {
+        // Dragging the board to the right brings the column on its left into view.
+        mvw.col = Math.max(0, Math.min(2, mvw.col + Math.sign(mvw.swipe)));
+        mvw.swiped = true;
+      }
+    } else mvw.swipe = 0;
+    if (!walker.dragging()) mvw.swiped = false;
+    mvw.k = clamp01(mvw.k + (mvw.open ? dt / 0.9 : -dt / 0.7));
+    // A turned phone or a resized window can change how many columns fit.
+    if (mvw.open) setMenuState("open");
+    mvw.pan += (menuPose(mvw.col).pan - mvw.pan) * (1 - Math.exp(-dt * 7));
+    if (!mvw.open && mvw.k <= 0) {
+      menuView = null;
+      if (!me.level) labels.domElement.classList.remove("hide");
+      setMenuState(nearMenu() ? "near" : "");
+      return placeWalker();
+    }
+    const e = inOut(mvw.k),
+      y0 = me.lift + EYE,
+      dy = Math.atan2(Math.sin(Math.PI / 2 - me.yaw), Math.cos(Math.PI / 2 - me.yaw));
+    persp.position.set(
+      me.x + (pose.x - me.x) * e,
+      y0 + (pose.y - y0) * e,
+      me.z + (pose.z + mvw.pan - me.z) * e,
+    );
+    persp.rotation.set(me.pitch * (1 - e), me.yaw + dy * e, 0, "YXZ");
+    persp.fov = WALK_FOV;
+    persp.updateProjectionMatrix();
+  }
+  /** Moves between the board's columns on a narrow screen: -1 to the right, 1 to the left. */
+  function menuColumn(/** @type {number} */ step) {
+    if (menuView?.open) menuView.col = Math.max(0, Math.min(2, menuView.col + step));
+  }
+
   /** @param {number} dt */
   function walkStep(dt) {
     if (climb) return climbStep(dt);
@@ -1468,8 +1581,12 @@ export function createFloor(container, hooks) {
       runTween();
       invalid = true;
     } else if (view === "walk") {
-      for (let left = gap; left > 1e-4 && view === "walk"; left -= 0.05)
-        walkStep(Math.min(0.05, left));
+      if (menuView) menuStep(gap);
+      else {
+        for (let left = gap; left > 1e-4 && view === "walk" && !menuView; left -= 0.05)
+          walkStep(Math.min(0.05, left));
+        if (!menuView) setMenuState(nearMenu() ? "near" : "");
+      }
       if (rise) {
         const k = smooth(0, 1, (t - rise) / 1.1);
         showScenery({ outdoor: true, sink: 1 - k, overhead: true });
@@ -1567,6 +1684,10 @@ export function createFloor(container, hooks) {
     },
     /** The current view: "iso", "intro", "move" (between views) or "walk". */
     view: () => view,
+    /** Turns to the menu board and reads it up close, or turns back to walking. */
+    menu: (/** @type {boolean} */ on) => openMenu(on),
+    /** Moves between the menu board's columns on a narrow screen: -1 right, 1 left. */
+    menuColumn,
     /**
      * Plays the entrance: from the street at dusk, through the opening doors, up into the
      * dollhouse as the front walls sink and the lights come up. Calls `done` once it lands.

@@ -400,10 +400,10 @@ function drawNeon(g, w, h, text) {
 /**
  * Paintings on the back and left walls, a pink neon among them, and a shelf of plants and books.
  * @param {import("./model.js").Room} room
- * @param {{ M: Plain, seed: number, menuZ: number, blocked: { back: number[][], left: number[][] } }} o
+ * @param {{ M: Plain, seed: number, menu: { z: number, w: number }, blocked: { back: number[][], left: number[][] } }} o
  * @returns {{ group: THREE.Group, neon: THREE.MeshStandardMaterial | null }}
  */
-export function wallDressing(room, { M, seed, menuZ, blocked }) {
+export function wallDressing(room, { M, seed, menu, blocked }) {
   const { w, d } = room,
     group = new THREE.Group(),
     frameM = M("#1f1712", { roughness: 0.5 }),
@@ -474,7 +474,10 @@ export function wallDressing(room, { M, seed, menuZ, blocked }) {
   });
   // The left wall, around the menu board: paintings and a shelf of plants and books.
   const xl = -w / 2 - 0.02,
-    left = gaps(-d / 2 + 0.4, d / 2 - 0.4, [[menuZ - 1.4, menuZ + 1.4], ...blocked.left]);
+    left = gaps(-d / 2 + 0.4, d / 2 - 0.4, [
+      [menu.z - menu.w / 2 - 0.25, menu.z + menu.w / 2 + 0.25],
+      ...blocked.left,
+    ]);
   const props = new Kit(),
     r = seeded(seed + 7);
   left.forEach(([a, b]) => {

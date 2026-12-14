@@ -9,6 +9,7 @@ import {
   clampPos,
   exportLayout,
   fits,
+  menuBoard,
   nextName,
   overlaps,
   stairSpot,
@@ -177,6 +178,26 @@ test("the spiral stair finds a free corner of the hall, with room to step on", (
   for (let x = -11; x <= 11; x += 2.2)
     for (let z = -7; z <= 5; z += 2.2) full.push(table(`${x},${z}`, "round2", x, z));
   assert.equal(stairSpot({ room, items: full }), null);
+});
+
+test("the menu board hangs on the left wall, and the stair leaves room to stand and read it", () => {
+  for (const d of [6, 11, 30]) {
+    const b = menuBoard({ w: 16, d, terrace: 0 });
+    assert.ok(
+      b.z - b.w / 2 >= -d / 2 + 0.5 && b.z + b.w / 2 <= d / 2 - 0.5,
+      `inside a ${d} m hall`,
+    );
+    assert.ok(b.y - b.h / 2 > 0.9 && b.y + b.h / 2 < 3, "above the tables, below the ceiling");
+  }
+  // With the hall otherwise empty, the stair would like the corner by the board: it goes elsewhere.
+  const layout = { room: { w: 16, d: 11, terrace: 0 }, items: [] },
+    b = menuBoard(layout.room),
+    st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+    R = UPSTAIRS.stairR;
+  assert.ok(
+    st.x - R >= -8 + 2.6 || Math.abs(st.z - b.z) >= b.w / 2 + R,
+    "clear of the board and the space in front of it",
+  );
 });
 
 test("upstairs, everything stands clear of the stairwell, its landing and each other", () => {

@@ -1087,6 +1087,11 @@ async function startScene() {
     scene = createFloor(byId("floorScene"), {
       onView,
       onPick,
+      onMenu: (state, columns) => {
+        app().dataset.menu = state;
+        app().dataset.menuCols = String(columns);
+        if (state === "open") closePanel();
+      },
       onEmpty: () => {
         if (mode === "edit" || panelMode !== "done") {
           closePanel();
@@ -1167,6 +1172,9 @@ export function wireFloor() {
     if (intro !== "none") skipIntro();
     // Walking in from the street: Escape steps straight in.
     else if (scene?.view() === "move") scene.walk(true);
+    // Reading the menu board: Escape turns back to walking.
+    else if (app().dataset.menu === "open" && !document.querySelector("dialog[open]"))
+      scene?.menu(false);
     else if (
       scene?.view() === "walk" &&
       !panel().classList.contains("open") &&
@@ -1177,6 +1185,10 @@ export function wireFloor() {
   byId("floorIntroSkip").onclick = skipIntro;
   byId("floorWalk").onclick = toggleWalk;
   byId("floorWalkExit").onclick = () => scene?.walk(false);
+  byId("floorMenuOpen").onclick = () => scene?.menu(true);
+  byId("floorMenuClose").onclick = () => scene?.menu(false);
+  byId("floorMenuRight").onclick = () => scene?.menuColumn(-1);
+  byId("floorMenuLeft").onclick = () => scene?.menuColumn(1);
   byId("floorDays").onclick = (e) => {
     const b = /** @type {HTMLElement} */ (e.target).closest("[data-d]");
     if (!(b instanceof HTMLElement)) return;

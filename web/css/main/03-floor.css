@@ -1413,6 +1413,93 @@ body[data-mode="cafe"] > main {
 .floor-scene[data-view="walk"] .tlabel {
   transform: scale(0.92);
 }
+/* The menu board: a button to read it when close, and a bar while reading it. */
+.menu-open,
+.menu-bar {
+  display: none;
+  right: 50%;
+  transform: translateX(50%);
+  align-items: center;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.menu-open {
+  bottom: 104px;
+  gap: 7px;
+  padding: 10px 16px 10px 14px;
+  border: 0;
+  background: linear-gradient(135deg, #8a5530, #5b3519);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(122, 75, 42, 0.4);
+  animation: floorArrive 0.4s ease both;
+}
+.menu-open svg {
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+.floor-app[data-view="walk"][data-menu="near"]:not([data-mode="edit"]) .menu-open,
+.floor-app[data-view="walk"][data-menu="open"]:not([data-mode="edit"]) .menu-bar {
+  display: flex;
+}
+.menu-bar {
+  bottom: 50px;
+  gap: 6px;
+  padding: 6px;
+  background: rgba(26, 18, 13, 0.82);
+  backdrop-filter: blur(8px);
+  color: #f6eadc;
+}
+.menu-bar p {
+  margin: 0;
+  padding-inline: 8px;
+}
+.menu-bar button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #f6ebe1;
+  color: var(--f-brand);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.menu-bar .menu-step {
+  min-width: 40px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 15px;
+}
+.menu-bar .menu-step,
+.menu-bar .k-narrow {
+  display: none;
+}
+/* One column at a time: arrows and a word on swiping. */
+.floor-app[data-menu-cols="3"] .menu-bar .menu-step {
+  display: inline-block;
+}
+.floor-app[data-menu-cols="3"] .menu-bar .k-narrow {
+  display: inline;
+}
+/* Reading the menu, only the board and its bar show. */
+.floor-app[data-view="walk"][data-menu="open"]:not([data-mode="edit"]) .walk-hud,
+.floor-app[data-view="walk"][data-menu="open"] .walk-stick.shown,
+.floor-app[data-view="walk"][data-menu="open"] .floor-legend {
+  display: none;
+}
+.floor-app[data-view="walk"][data-menu="open"] .floor-top {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.4s ease,
+    visibility 0s 0.4s;
+}
+
 /* The joystick, on touch screens only. */
 .walk-stick {
   display: none;
@@ -1483,6 +1570,16 @@ body[data-mode="cafe"] > main {
   .walk-hud p {
     padding: 0 4px;
     font-size: 11px;
+  }
+  .menu-open {
+    bottom: 150px;
+  }
+  .menu-bar {
+    bottom: 16px;
+    max-width: calc(100% - 16px);
+  }
+  .floor-app[data-menu-cols="3"] .menu-bar .k-narrow {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
