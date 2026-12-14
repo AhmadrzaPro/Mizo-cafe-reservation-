@@ -87,6 +87,19 @@ export function createFloor(container, hooks) {
     software = /swiftshader|llvmpipe|software/i.test(
       String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""),
     );
+  /** Pixels per CSS pixel: in the floor plan, and in the entrance and walking views. */
+  const RATIO = {
+    plan: software ? 1 : Math.min(devicePixelRatio, 2),
+    // Without a GPU every frame of the street and the lit café costs too much at full size:
+    // the moving views draw at half size, which in motion barely shows.
+    moving: software ? 0.5 : Math.min(devicePixelRatio, 2),
+  };
+  /** @param {"plan" | "moving"} kind */
+  function useRatio(kind) {
+    if (renderer.getPixelRatio() === RATIO[kind]) return;
+    renderer.setPixelRatio(RATIO[kind]);
+    fitCam();
+  }
   if (software) {
     renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1);
@@ -722,6 +735,7 @@ export function createFloor(container, hooks) {
     controls.update();
     active = camera;
     fogOn(false);
+    useRatio("plan");
     showScenery({ outdoor: false, sink: 1, overhead: false });
     scenery.setDoor(1);
     setAmbience(0);
@@ -928,6 +942,7 @@ export function createFloor(container, hooks) {
     controls.autoRotate = false;
     active = persp;
     fogOn(true);
+    useRatio("moving");
     pin.visible = false;
   }
 
