@@ -666,7 +666,9 @@ export function createFloor(container, hooks) {
   const now = () => performance.now() / 1000;
   // Drawn on demand: on camera moves, flights, drags and changes; the pulse of free tables and the
   // turning pin are drawn about ten times a second. An idle floor costs little battery or CPU.
-  // The entrance and walking views draw every frame.
+  // The entrance and walking views draw every frame. Those who ask for less motion get a steady
+  // glow and a still pin, and an idle floor is not drawn again at all.
+  const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let invalid = true,
     lastAmbient = 0,
     lastFrame = now();
@@ -914,7 +916,7 @@ export function createFloor(container, hooks) {
       invalid = true;
     }
     const pulsing = /** @type {SceneItem[]} */ (layout.items).some((it) => it.pulse);
-    if ((pulsing || pin.visible) && t - lastAmbient > 0.1) {
+    if ((pulsing || pin.visible) && !lessMotion.matches && t - lastAmbient > 0.1) {
       lastAmbient = t;
       const glow = 0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2;
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
