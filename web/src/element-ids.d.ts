@@ -71,6 +71,9 @@ export interface ElementIds {
   "floorHint": HTMLElement;
   "floorHome": HTMLButtonElement;
   "floorHours": HTMLElement;
+  "floorIntro": HTMLElement;
+  "floorIntroName": HTMLElement;
+  "floorIntroSkip": HTMLButtonElement;
   "floorList": HTMLElement;
   "floorListToggle": HTMLButtonElement;
   "floorMinus": HTMLButtonElement;
@@ -87,6 +90,9 @@ export interface ElementIds {
   "floorTimeLabel": HTMLElement;
   "floorToast": HTMLElement;
   "floorTrack": HTMLButtonElement;
+  "floorWalk": HTMLButtonElement;
+  "floorWalkExit": HTMLButtonElement;
+  "floorWalkHud": HTMLElement;
   "floorZones": HTMLElement;
   "floorZoomIn": HTMLButtonElement;
   "floorZoomOut": HTMLButtonElement;

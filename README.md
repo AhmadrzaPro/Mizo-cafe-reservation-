@@ -7,6 +7,7 @@ A Persian, right-to-left table reservation platform for cafés, built as a Cloud
 - **Customers:** a booking link per branch, Jalali dates, free time slots, tracking and cancellation, and deposits through ZarinPal.
 - **Operations:** reservations, walk-ins, waitlist, table status, opening hours and closures.
 - **3D floor:** customers choose the day, time and party over an isometric 3D view of the café, see free tables in green, a table's schedule and features, and book it in a side panel; the table is held for them while they fill it in.
+- **Entrance and walking:** the page opens with a short film: the café's street at dusk, its neon sign with the café's name, the doors swinging open, and the camera flying in as the front walls sink into the floor plan. «گشت در کافه» lets customers walk through the café in first person (keys or a touch joystick), walk up to a table and book it from there.
 - **Floor editor:** in the same view ("چینش کافه"), the owner sets the hall and terrace size, drags tables (six types), a bar, plants and a VIP area into place, gives tables features, and publishes with one save.
 - **Team:** owner, branch manager, reception and barista, each limited to their branch and permissions.
 - **Integrations:** Kavenegar SMS for sign-in codes, confirmations and reminders.

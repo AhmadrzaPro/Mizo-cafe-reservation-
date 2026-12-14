@@ -1,14 +1,67 @@
 // The 3D floor scene (three.js): the room, tables and decor of a FloorLayout, an isometric camera,
 // picking and, in edit mode, dragging. Bundled on its own as /floor3d.js and loaded only on a
 // café's page; the booking logic lives in view.js and talks to it through createFloor().
+//
+// Besides the isometric booking view (the "dollhouse"), the camera has two more: the entrance, a
+// film from the street at dusk through the café's door that ends in the dollhouse as its front
+// walls sink away; and walking, in first person, where tapping a table walks up to it and books it
+// in the same panel. A perspective camera shoots both, and hands over to the orthographic one with
+// a dolly zoom, so the switch cannot be seen.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { TYPES, clampPos, seatsOf, snap, zoneOf } from "./model.js";
+import { TYPES, clampPos, seatsOf, snap, walkObstacles, walkTo, zoneOf } from "./model.js";
+import { createScenery } from "./scenery.js";
+import { createWalker } from "./walker.js";
 
 const fa = (n) => Number(n).toLocaleString("fa-IR");
 const ISO = new THREE.Vector3(26, 26, 26),
   TOP = new THREE.Vector3(0, 45, 0.01);
+const EYE = 1.62,
+  WALK_FOV = 66,
+  WALK_AMBIENCE = 0.78,
+  FAR = 400;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth = (a, b, v) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const outCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+/**
+ * A camera shot: where it looks, the direction from there to the camera, how far away it stands,
+ * and how much height it frames at the point it looks at. Blending two shots blends these, so a
+ * shot from far away with a narrow lens and an orthographic view frame the same.
+ * @typedef {{ look: THREE.Vector3, dir: THREE.Vector3, dist: number, h: number }} Shot
+ */
+/** @param {THREE.Vector3} look @param {THREE.Vector3} from @param {number} fov degrees @returns {Shot} */
+function shotAt(look, from, fov) {
+  const off = from.clone().sub(look),
+    dist = off.length();
+  return { look, dir: off.normalize(), dist, h: 2 * dist * Math.tan((fov * Math.PI) / 360) };
+}
+/** @param {THREE.Vector3} a @param {THREE.Vector3} b @param {number} t */
+function slerpDir(a, b, t) {
+  const dot = Math.max(-1, Math.min(1, a.dot(b))),
+    th = Math.acos(dot);
+  if (th < 1e-4) return a.clone().lerp(b, t).normalize();
+  const s = Math.sin(th);
+  return a
+    .clone()
+    .multiplyScalar(Math.sin((1 - t) * th) / s)
+    .addScaledVector(b, Math.sin(t * th) / s)
+    .normalize();
+}
+/** @param {Shot} a @param {Shot} b @param {number} t @returns {Shot} */
+function blendShot(a, b, t) {
+  return {
+    look: a.look.clone().lerp(b.look, t),
+    dir: slerpDir(a.dir, b.dir, t),
+    dist: Math.exp(Math.log(a.dist) + (Math.log(b.dist) - Math.log(a.dist)) * t),
+    h: Math.exp(Math.log(a.h) + (Math.log(b.h) - Math.log(a.h)) * t),
+  };
+}
 
 /**
  * @typedef {import("./model.js").FloorItem & { group?: THREE.Group, mats?: THREE.Material[],
@@ -16,10 +69,11 @@ const ISO = new THREE.Vector3(26, 26, 26),
  *   y0?: number, pulse?: boolean }} SceneItem
  */
 
+/** @typedef {"iso" | "intro" | "move" | "walk"} View */
 /**
  * @param {HTMLElement} container
  * @param {{ onPick: (item: SceneItem) => void, onEmpty: () => void,
- *   onDragEnd: (item: SceneItem, moved: boolean) => void }} hooks
+ *   onDragEnd: (item: SceneItem, moved: boolean) => void, onView?: (view: View) => void }} hooks
  */
 export function createFloor(container, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -33,6 +87,19 @@ export function createFloor(container, hooks) {
     software = /swiftshader|llvmpipe|software/i.test(
       String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""),
     );
+  /** Pixels per CSS pixel: in the floor plan, and in the entrance and walking views. */
+  const RATIO = {
+    plan: software ? 1 : Math.min(devicePixelRatio, 2),
+    // Without a GPU every frame of the street and the lit café costs too much at full size:
+    // the moving views draw at half size, which in motion barely shows.
+    moving: software ? 0.5 : Math.min(devicePixelRatio, 2),
+  };
+  /** @param {"plan" | "moving"} kind */
+  function useRatio(kind) {
+    if (renderer.getPixelRatio() === RATIO[kind]) return;
+    renderer.setPixelRatio(RATIO[kind]);
+    fitCam();
+  }
   if (software) {
     renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1);
@@ -53,8 +120,19 @@ export function createFloor(container, hooks) {
   });
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#f3ede6");
+  const DAY_BG = new THREE.Color("#f3ede6");
+  scene.background = DAY_BG.clone();
+  // Fog only far behind what the camera looks at: it hides the ground's edge at the horizon.
+  const fog = new THREE.Fog("#c98a68", 45, 260);
+  /** No fog in the floor plan: it would only cost every pixel there. */
+  const fogOn = (on) => (scene.fog = on ? fog : null);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -200, 400);
+  const persp = new THREE.PerspectiveCamera(60, 1, 0.05, 1000);
+  /** The camera drawing the scene: the orthographic one in the dollhouse, else the perspective one. */
+  /** @type {THREE.Camera} */
+  let active = camera;
+  /** @type {View} */
+  let view = "iso";
   const frust = () => {
     const { w, h } = size(),
       span = Math.max(layout.room.w, layout.room.d + layout.room.terrace) + 6;
@@ -66,6 +144,8 @@ export function createFloor(container, hooks) {
       a = w / h;
     Object.assign(camera, { left: (-f * a) / 2, right: (f * a) / 2, top: f / 2, bottom: -f / 2 });
     camera.updateProjectionMatrix();
+    persp.aspect = a;
+    persp.updateProjectionMatrix();
     renderer.setSize(w, h);
     labels.setSize(w, h);
   }
@@ -83,7 +163,8 @@ export function createFloor(container, hooks) {
     screenSpacePanning: true,
   });
 
-  scene.add(new THREE.HemisphereLight("#fff8f0", "#d9c8b5", 1.5));
+  const hemi = new THREE.HemisphereLight("#fff8f0", "#d9c8b5", 1.5);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight("#fff3e3", 2.0);
   sun.position.set(14, 26, 10);
   sun.castShadow = true;
@@ -99,7 +180,7 @@ export function createFloor(container, hooks) {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(160, 160),
+    new THREE.PlaneGeometry(700, 700),
     new THREE.MeshStandardMaterial({ color: "#ebe2d8", roughness: 0.9 }),
   );
   ground.rotation.x = -Math.PI / 2;
@@ -108,6 +189,40 @@ export function createFloor(container, hooks) {
 
   /** @param {THREE.ColorRepresentation} c @param {object} [o] */
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
+  const scenery = createScenery(scene, M);
+  let sceneryStale = true;
+  /** The lamps over the tables, shown with the ceiling. @type {THREE.Object3D[]} */
+  let pendants = [];
+  let overheadOn = false;
+
+  // Daylight in the dollhouse, dusk on the street and inside: 0 to 1.
+  let ambience = 0;
+  const C = (c) => new THREE.Color(c);
+  const LIGHT = {
+    hemiSky: [C("#fff8f0"), C("#8d93c4")],
+    hemiGround: [C("#d9c8b5"), C("#4a3326")],
+    sun: [C("#fff3e3"), C("#ff9d5c")],
+  };
+  /** @param {number} a */
+  function setAmbience(a) {
+    ambience = a;
+    hemi.intensity = 1.5 + (0.55 - 1.5) * a;
+    hemi.color.lerpColors(LIGHT.hemiSky[0], LIGHT.hemiSky[1], a);
+    hemi.groundColor.lerpColors(LIGHT.hemiGround[0], LIGHT.hemiGround[1], a);
+    sun.intensity = 2 + (0.55 - 2) * a;
+    sun.color.lerpColors(LIGHT.sun[0], LIGHT.sun[1], a);
+    fog.color.lerpColors(DAY_BG, C("#c98a68"), a);
+    scenery.setAmbience(a);
+  }
+  /** @param {{ outdoor: boolean, sink: number, overhead: boolean }} s */
+  function showScenery(s) {
+    scenery.show(s);
+    overheadOn = s.overhead;
+    pendants.forEach((p) => (p.visible = s.overhead));
+    markParts();
+  }
+  /** Says on the container what surrounds the floor now, for tests and styles. */
+  const markParts = () => (container.dataset.scenery = scenery.parts().join(" "));
   /** @param {THREE.Group | null} g */
   function disposeGroup(g) {
     if (!g) return;
@@ -115,6 +230,7 @@ export function createFloor(container, hooks) {
     const css = [];
     g.traverse((o) => {
       if (/** @type {any} */ (o).isCSS2DObject) css.push(o);
+      if (o.userData.shared) return;
       const mesh = /** @type {THREE.Mesh} */ (o);
       if (mesh.geometry) mesh.geometry.dispose();
       if (mesh.material) [mesh.material].flat().forEach((m) => m.dispose());
@@ -147,6 +263,9 @@ export function createFloor(container, hooks) {
   /** @type {THREE.GridHelper | null} */
   let grid = null;
   function buildRoom() {
+    scenery.build(layout);
+    sceneryStale = false;
+    markParts();
     disposeGroup(roomG);
     const g = (roomG = new THREE.Group());
     scene.add(g);
@@ -386,6 +505,12 @@ export function createFloor(container, hooks) {
       P(new THREE.BoxGeometry(len > 2 ? 2.3 : 1.7, 0.45, 0.7), seat, 0, 0.23, off);
       if (seats > 4) P(new THREE.BoxGeometry(2.3, 0.45, 0.7), seat, 0, 0.23, -off);
     }
+    // A lamp over every table under the roof; seen only from inside.
+    if (zn !== "terrace") {
+      const lamp = scenery.pendant(g);
+      lamp.visible = overheadOn;
+      pendants.push(lamp);
+    }
     // The label is a real button: customers can tap it as well as the table.
     const el = document.createElement("button");
     el.type = "button";
@@ -404,19 +529,37 @@ export function createFloor(container, hooks) {
     );
     el.addEventListener("click", () => hooks.onPick(t));
     const lo = new CSS2DObject(el);
-    lo.position.set(0, y0 + 2.1 + (zn === "terrace" && seats > 2 ? 1.3 : 0), 0);
+    lo.userData.y0 = y0;
+    lo.userData.y = y0 + 2.1 + (zn === "terrace" && seats > 2 ? 1.3 : 0);
+    lo.position.set(0, view === "walk" ? y0 + 1.25 : lo.userData.y, 0);
     g.add(lo);
+    labelObjs.push(lo);
     t.label = el;
     t.group = g;
     t.y0 = y0;
     itemsG?.add(g);
   }
+  /** @type {CSS2DObject[]} */
+  let labelObjs = [];
+  /** @type {{ x: number, z: number, r: number }[]} */
+  let obstacles = [];
   function buildItems() {
     disposeGroup(itemsG);
     itemsG = new THREE.Group();
     scene.add(itemsG);
     pickables.length = 0;
+    pendants = [];
+    labelObjs = [];
     layout.items.forEach((it) => (it.kind === "table" ? addTable(it) : addDecor(it)));
+    obstacles = walkObstacles(layout);
+    sceneryStale = true;
+  }
+  /** Labels stand above the tables in the dollhouse, and low, like table cards, when walking. */
+  function placeLabels() {
+    for (const lo of labelObjs) {
+      lo.position.y = view === "walk" ? lo.userData.y0 + 1.25 : lo.userData.y;
+      lo.visible = true;
+    }
   }
 
   // The pin over the chosen table.
@@ -434,6 +577,7 @@ export function createFloor(container, hooks) {
   pd.position.set(0, 0.85, 0.25);
   pin.add(pc, ps, pd);
   pin.visible = false;
+  let pinOn = false;
   scene.add(pin);
 
   /** @type {{ target: THREE.Vector3, off: THREE.Vector3, zoom: number } | null} */
@@ -451,7 +595,7 @@ export function createFloor(container, hooks) {
   const setMv = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     mv.set(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(mv, camera);
+    ray.setFromCamera(mv, active);
   };
   /** @returns {SceneItem | undefined} */
   const hitItem = () => ray.intersectObjects(pickables, false)[0]?.object.userData.item;
@@ -461,7 +605,7 @@ export function createFloor(container, hooks) {
     "pointerdown",
     (e) => {
       down = [e.clientX, e.clientY];
-      if (mode !== "edit") return;
+      if (mode !== "edit" || view !== "iso") return;
       setMv(e);
       const it = hitItem();
       if (!it) return;
@@ -485,8 +629,14 @@ export function createFloor(container, hooks) {
       if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) drag.moved = true;
       return;
     }
-    if (e.pointerType === "mouse")
-      el.style.cursor = hitItem() ? (mode === "edit" ? "move" : "pointer") : "grab";
+    if (e.pointerType === "mouse" && (view === "iso" || view === "walk"))
+      el.style.cursor = hitItem()
+        ? mode === "edit"
+          ? "move"
+          : "pointer"
+        : walker.dragging()
+          ? "grabbing"
+          : "grab";
   });
   el.addEventListener("pointerup", (e) => {
     if (drag) {
@@ -497,6 +647,8 @@ export function createFloor(container, hooks) {
       return;
     }
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    down = null;
+    if (view !== "iso" && view !== "walk") return;
     setMv(e);
     const it = hitItem();
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
@@ -511,17 +663,245 @@ export function createFloor(container, hooks) {
 
   let frame = 0,
     stopped = false;
-  const clock = new THREE.Clock();
+  const now = () => performance.now() / 1000;
   // Drawn on demand: on camera moves, flights, drags and changes; the pulse of free tables and the
   // turning pin are drawn about ten times a second. An idle floor costs little battery or CPU.
+  // The entrance and walking views draw every frame. Those who ask for less motion get a steady
+  // glow and a still pin, and an idle floor is not drawn again at all.
+  const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let invalid = true,
-    lastAmbient = 0;
+    lastAmbient = 0,
+    lastFrame = now();
   const invalidate = () => (invalid = true);
   controls.addEventListener("change", invalidate);
+
+  /* ---------------------------------------------------------------- views */
+
+  const walker = createWalker(el, container);
+  /** @param {View} next */
+  function setView(next) {
+    if (view === next) return;
+    view = next;
+    container.dataset.view = next;
+    controls.enabled = next === "iso";
+    walker.enable(next === "walk");
+    if (next !== "iso") fly = null;
+    placeLabels();
+    hooks.onView?.(next);
+  }
+  container.dataset.view = view;
+
+  /** @param {Shot} s */
+  function applyShot(s) {
+    persp.position.copy(s.look).addScaledVector(s.dir, s.dist);
+    persp.up.set(0, 1, 0);
+    persp.lookAt(s.look);
+    persp.fov = (2 * Math.atan(s.h / (2 * s.dist)) * 180) / Math.PI;
+    persp.near = Math.max(0.05, s.dist - 80);
+    persp.far = s.dist + 900;
+    persp.updateProjectionMatrix();
+    fog.near = s.dist + 45;
+    fog.far = s.dist + 260;
+  }
+  /** The dollhouse as a shot, from so far away that perspective all but vanishes. @param {boolean} [top] */
+  const isoShot = (top = false) => ({
+    look: homeTarget(),
+    dir: (top ? TOP : ISO).clone().normalize(),
+    dist: FAR,
+    h: frust(),
+  });
+  /** Where the orthographic camera is now, as a shot. @returns {Shot} */
+  const orthoShot = () => ({
+    look: controls.target.clone(),
+    dir: camera.position.clone().sub(controls.target).normalize(),
+    dist: FAR,
+    h: (camera.top - camera.bottom) / camera.zoom,
+  });
+  /** The perspective camera's current shot. @returns {Shot} */
+  function perspShot() {
+    const fwd = new THREE.Vector3();
+    persp.getWorldDirection(fwd);
+    return shotAt(
+      persp.position.clone().addScaledVector(fwd, 4),
+      persp.position.clone(),
+      persp.fov,
+    );
+  }
+  /** Back to the orthographic dollhouse, exactly where the last shot ended. */
+  function landIso() {
+    tween = null;
+    camera.position.copy(homeTarget()).add(ISO);
+    controls.target.copy(homeTarget());
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    controls.update();
+    active = camera;
+    fogOn(false);
+    useRatio("plan");
+    showScenery({ outdoor: false, sink: 1, overhead: false });
+    scenery.setDoor(1);
+    setAmbience(0);
+    labels.domElement.classList.remove("hide");
+    pinVisible();
+    setView("iso");
+    invalid = true;
+  }
+
+  /**
+   * A camera move made of shots, eased as one; `step` gets the overall progress each frame.
+   * @type {{ t0: number, dur: number, shots: Shot[], marks: number[], step?: (g: number, cam: THREE.Vector3) => void, done: () => void } | null}
+   */
+  let tween = null;
+  function runTween() {
+    if (!tween) return;
+    const raw = clamp01((now() - tween.t0) / tween.dur),
+      g = inOut(raw),
+      { shots, marks } = tween;
+    let i = 0;
+    while (i < marks.length - 2 && g > marks[i + 1]) i++;
+    const e = clamp01((g - marks[i]) / (marks[i + 1] - marks[i]));
+    applyShot(blendShot(shots[i], shots[i + 1], e));
+    tween.step?.(g, persp.position);
+    if (raw >= 1) {
+      const done = tween.done;
+      tween = null;
+      done();
+    }
+  }
+  /** The ceiling and lamps go once the camera rises above them. @param {THREE.Vector3} cam */
+  const underRoof = (cam) =>
+    cam.y < 3.25 &&
+    Math.abs(cam.x) < layout.room.w / 2 + 0.3 &&
+    Math.abs(cam.z) < layout.room.d / 2 + 0.3;
+
+  /* ---------------------------------------------------------------- walking */
+
+  const me = { x: 0, z: 0, yaw: 0, pitch: -0.08, vx: 0, vz: 0, bob: 0 };
+  /** @type {{ t0: number, from: typeof me, to: { x: number, z: number, yaw: number, pitch: number } } | null} */
+  let approach = null;
+  const startSpot = () => ({ x: 0, z: layout.room.d / 2 - 1.4, yaw: 0, pitch: -0.1 });
+  /** The shot a walker at a spot sees. @param {{ x: number, z: number, yaw: number, pitch: number }} p */
+  function walkShot(p) {
+    const eye = new THREE.Vector3(p.x, EYE, p.z),
+      fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(p.pitch, p.yaw, 0, "YXZ"));
+    return shotAt(eye.clone().addScaledVector(fwd, 4), eye, WALK_FOV);
+  }
+  function placeWalker() {
+    persp.position.set(me.x, EYE + Math.sin(me.bob) * 0.025, me.z);
+    persp.rotation.set(me.pitch, me.yaw, 0, "YXZ");
+    persp.fov = WALK_FOV;
+    persp.near = 0.05;
+    persp.far = 1000;
+    persp.updateProjectionMatrix();
+    fog.near = 45;
+    fog.far = 260;
+  }
+  /** @param {number} dt */
+  function walkStep(dt) {
+    const input = walker.read();
+    if (approach) {
+      if (input.forward || input.strafe || input.turn || input.wheel) approach = null;
+      else {
+        const k = outCubic(clamp01((now() - approach.t0) / 0.9)),
+          { from, to } = approach;
+        me.x = from.x + (to.x - from.x) * k;
+        me.z = from.z + (to.z - from.z) * k;
+        let dy = to.yaw - from.yaw;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        me.yaw = from.yaw + dy * k;
+        me.pitch = from.pitch + (to.pitch - from.pitch) * k;
+        me.bob += dt * 6 * (1 - k);
+        if (k >= 1) approach = null;
+        placeWalker();
+        return;
+      }
+    }
+    me.yaw += input.dx * 0.0042 + input.turn * 1.9 * dt;
+    me.pitch = Math.max(-1.05, Math.min(0.85, me.pitch + input.dy * 0.0035));
+    const speed = input.run ? 4.2 : 2.4,
+      sin = Math.sin(me.yaw),
+      cos = Math.cos(me.yaw),
+      tx = (-sin * input.forward + cos * input.strafe) * speed,
+      tz = (-cos * input.forward - sin * input.strafe) * speed,
+      k = 1 - Math.exp(-dt * 10);
+    me.vx += (tx - me.vx) * k + -sin * input.wheel * 2.2;
+    me.vz += (tz - me.vz) * k + -cos * input.wheel * 2.2;
+    // Coming to rest stops: a speed that only fades would keep the view and labels creeping.
+    if (!input.forward && !input.strafe && !input.wheel && Math.hypot(me.vx, me.vz) < 0.05)
+      me.vx = me.vz = 0;
+    const next = walkTo(layout, me.x + me.vx * dt, me.z + me.vz * dt, obstacles);
+    me.vx = (next.x - me.x) / Math.max(dt, 1e-3);
+    me.vz = (next.z - me.z) / Math.max(dt, 1e-3);
+    me.x = next.x;
+    me.z = next.z;
+    me.bob += Math.hypot(me.vx, me.vz) * dt * 3.2;
+    placeWalker();
+  }
+  /** Walks up to a table and looks at it, leaving room for the panel. @param {SceneItem} it */
+  function walkUpTo(it) {
+    const r = (TYPES[it.type]?.r || 1.5) + (isMobile() ? 1.6 : 1.2);
+    let dx = me.x - it.x,
+      dz = me.z - it.z;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    let spot = walkTo(layout, it.x + dx * r, it.z + dz * r, obstacles);
+    // Hemmed in on that side: try around the table for a free spot.
+    for (let k = 1; k < 12 && Math.hypot(spot.x - it.x, spot.z - it.z) > r + 0.6; k++) {
+      const a = Math.atan2(dz, dx) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
+      spot = walkTo(layout, it.x + Math.cos(a) * r, it.z + Math.sin(a) * r, obstacles);
+    }
+    const yaw = Math.atan2(-(it.x - spot.x), -(it.z - spot.z)),
+      dist = Math.hypot(it.x - spot.x, it.z - spot.z),
+      look = -Math.atan2(EYE - 0.85, dist);
+    approach = {
+      t0: now(),
+      from: { ...me },
+      to: {
+        x: spot.x,
+        z: spot.z,
+        yaw: yaw + (isMobile() ? 0 : -0.26),
+        pitch: look + (isMobile() ? -0.16 : 0.05),
+      },
+    };
+  }
+
+  /** When the walls began to rise around a walker who just stepped in, in seconds. */
+  let rise = 0;
+  /** Shows the pin in the dollhouse only; walking, the table's ring says it. */
+  const pinVisible = () => (pin.visible = pinOn && view === "iso");
+
   function tick() {
     if (stopped) return;
     frame = requestAnimationFrame(tick);
-    const t = clock.getElapsedTime();
+    const t = now(),
+      dt = Math.min(0.05, t - lastFrame);
+    lastFrame = t;
+    if (tween) {
+      runTween();
+      invalid = true;
+    } else if (view === "walk") {
+      walkStep(dt);
+      if (rise) {
+        const k = smooth(0, 1, (t - rise) / 1.1);
+        showScenery({ outdoor: true, sink: 1 - k, overhead: true });
+        if (k >= 1) rise = 0;
+      }
+      invalid = true;
+    }
+    if (view !== "iso") {
+      scenery.update(t);
+      if (view === "walk")
+        for (const lo of labelObjs) {
+          // Near and on screen: a label behind or beside the walker must not be tappable.
+          const p = lo.getWorldPosition(new THREE.Vector3()),
+            near = p.distanceTo(persp.position) < 15,
+            front =
+              p.clone().sub(persp.position).dot(persp.getWorldDirection(new THREE.Vector3())) > 0,
+            ndc = p.project(persp);
+          lo.visible = near && front && Math.abs(ndc.x) < 0.98 && Math.abs(ndc.y) < 0.98;
+        }
+    }
     if (fly) {
       controls.target.lerp(fly.target, 0.09);
       camera.position.lerp(fly.target.clone().add(fly.off), 0.09);
@@ -536,7 +916,7 @@ export function createFloor(container, hooks) {
       invalid = true;
     }
     const pulsing = /** @type {SceneItem[]} */ (layout.items).some((it) => it.pulse);
-    if ((pulsing || pin.visible) && t - lastAmbient > 0.1) {
+    if ((pulsing || pin.visible) && !lessMotion.matches && t - lastAmbient > 0.1) {
       lastAmbient = t;
       const glow = 0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2;
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
@@ -545,12 +925,27 @@ export function createFloor(container, hooks) {
       if (pin.visible) pin.rotation.y = t * 1.2;
       invalid = true;
     }
-    if (controls.update()) invalid = true;
+    if (view === "iso" && controls.update()) invalid = true;
     if (drag) invalid = true;
     if (!invalid) return;
     invalid = false;
-    renderer.render(scene, camera);
-    labels.render(scene, camera);
+    renderer.render(scene, active);
+    labels.render(scene, active);
+  }
+
+  /** Readies the scenery and the perspective camera for leaving the dollhouse. */
+  function leaveIso() {
+    if (sceneryStale) {
+      scenery.build(layout);
+      sceneryStale = false;
+      markParts();
+    }
+    fly = null;
+    controls.autoRotate = false;
+    active = persp;
+    fogOn(true);
+    useRatio("moving");
+    pin.visible = false;
   }
 
   const api = {
@@ -571,6 +966,124 @@ export function createFloor(container, hooks) {
       mode = next;
       if (grid) grid.visible = next === "edit";
       container.dataset.mode = next;
+      // The editor works in the dollhouse only.
+      // A film still running ends as if skipped, so whoever waits for it hears that it ended.
+      if (next === "edit" && view === "intro") api.skipIntro();
+      if (next === "edit" && view !== "iso") landIso();
+    },
+    /** The café's name, for the neon sign over the door. @param {string} name */
+    setBrand(name) {
+      scenery.setBrand(name);
+    },
+    /** The current view: "iso", "intro", "move" (between views) or "walk". */
+    view: () => view,
+    /**
+     * Plays the entrance: from the street at dusk, through the opening doors, up into the
+     * dollhouse as the front walls sink and the lights come up. Calls `done` once it lands.
+     * @param {{ done?: () => void, fast?: boolean }} [o]
+     */
+    intro(o = {}) {
+      if (view !== "iso") return;
+      leaveIso();
+      const { d, terrace } = layout.room,
+        zf = d / 2 + 0.2,
+        street = zf + terrace + (terrace ? 1 : 0.4),
+        shots = [
+          shotAt(new THREE.Vector3(0.6, 2.6, zf), new THREE.Vector3(-5.5, 3.4, street + 13), 46),
+          shotAt(new THREE.Vector3(0, 1.75, zf - 5), new THREE.Vector3(0, 1.8, zf + 2.2), 58),
+          shotAt(new THREE.Vector3(0, 1.0, -d / 2 + 1.5), new THREE.Vector3(0, 1.95, zf - 2.6), 64),
+          isoShot(),
+        ];
+      setAmbience(1);
+      scenery.setDoor(0);
+      showScenery({ outdoor: true, sink: 0, overhead: true });
+      labels.domElement.classList.add("hide");
+      applyShot(shots[0]);
+      setView("intro");
+      const dur = o.fast ? 0.01 : 7.6;
+      tween = {
+        t0: now(),
+        dur,
+        shots,
+        marks: [0, 0.4, 0.58, 1],
+        step(g, cam) {
+          scenery.setDoor(smooth(0.13, 0.34, g));
+          const e = clamp01((g - 0.58) / 0.42);
+          setAmbience(1 - smooth(0.15, 0.9, e));
+          showScenery({
+            outdoor: e < 0.97,
+            sink: smooth(0.02, 0.45, e),
+            overhead: underRoof(cam),
+          });
+          if (e > 0.62) labels.domElement.classList.remove("hide");
+        },
+        done() {
+          landIso();
+          o.done?.();
+        },
+      };
+      invalid = true;
+    },
+    /** Ends the entrance at once, in the dollhouse. */
+    skipIntro() {
+      if (view !== "intro" || !tween) return;
+      const done = tween.done;
+      tween = null;
+      done();
+    },
+    /**
+     * Steps into the café in first person, or back out to the dollhouse.
+     * @param {boolean} on @param {{ fast?: boolean }} [o]
+     */
+    walk(on, o = {}) {
+      if (on && view === "iso") {
+        const from = orthoShot();
+        leaveIso();
+        const spot = startSpot();
+        Object.assign(me, spot, { vx: 0, vz: 0, bob: 0 });
+        scenery.setDoor(1);
+        applyShot(from);
+        labels.domElement.classList.add("hide");
+        setView("move");
+        tween = {
+          t0: now(),
+          dur: o.fast ? 0.01 : 2.4,
+          shots: [from, walkShot(spot)],
+          marks: [0, 1],
+          step(g, cam) {
+            setAmbience(WALK_AMBIENCE * smooth(0.1, 0.8, g));
+            showScenery({ outdoor: g > 0.2, sink: 1, overhead: underRoof(cam) });
+          },
+          done() {
+            // The front and side walls rise around the walker once inside.
+            rise = now();
+            showScenery({ outdoor: true, sink: 1, overhead: true });
+            setAmbience(WALK_AMBIENCE);
+            placeWalker();
+            labels.domElement.classList.remove("hide");
+            setView("walk");
+          },
+        };
+      } else if (!on && view === "walk") {
+        approach = null;
+        rise = 0;
+        const from = perspShot(),
+          a0 = ambience;
+        setView("move");
+        labels.domElement.classList.add("hide");
+        tween = {
+          t0: now(),
+          dur: o.fast ? 0.01 : 2.2,
+          shots: [from, isoShot()],
+          marks: [0, 1],
+          step(g, cam) {
+            setAmbience(a0 * (1 - smooth(0.2, 0.9, g)));
+            showScenery({ outdoor: g < 0.95, sink: smooth(0, 0.4, g), overhead: underRoof(cam) });
+          },
+          done: landIso,
+        };
+      }
+      invalid = true;
     },
     /**
      * Colours each item: the view decides, the scene only draws.
@@ -601,7 +1114,8 @@ export function createFloor(container, hooks) {
     },
     /** @param {SceneItem | null} it */
     showPin(it) {
-      pin.visible = Boolean(it);
+      pinOn = Boolean(it);
+      pinVisible();
       if (it)
         pin.position.set(
           it.x,
@@ -611,6 +1125,8 @@ export function createFloor(container, hooks) {
     },
     /** Brings an item into view, beside the panel on wide screens. @param {SceneItem} it */
     flyTo(it) {
+      if (view === "walk") return walkUpTo(it);
+      if (view !== "iso") return;
       const pos = new THREE.Vector3(it.x, 0.8, it.z),
         off = camera.position.clone().sub(controls.target),
         { h } = size(),
@@ -628,15 +1144,20 @@ export function createFloor(container, hooks) {
     },
     /** @param {boolean} [top] */
     home(top = false) {
+      if (view === "walk") return api.walk(false);
+      if (view === "intro") return api.skipIntro();
+      if (view !== "iso") return;
       fly = { target: homeTarget(), off: (top ? TOP : ISO).clone(), zoom: 1 };
     },
     /** @param {number} factor */
     zoom(factor) {
+      if (view !== "iso") return;
       fly = null;
       camera.zoom = Math.max(0.6, Math.min(4, camera.zoom * factor));
       camera.updateProjectionMatrix();
     },
     toggleRotate() {
+      if (view !== "iso") return false;
       controls.autoRotate = !controls.autoRotate;
       controls.autoRotateSpeed = 1.2;
       return controls.autoRotate;
@@ -651,6 +1172,8 @@ export function createFloor(container, hooks) {
       stopped = true;
       cancelAnimationFrame(frame);
       removeEventListener("resize", onResize);
+      walker.dispose();
+      scenery.dispose();
       disposeGroup(roomG);
       disposeGroup(itemsG);
       controls.dispose();
@@ -667,6 +1190,7 @@ export function createFloor(container, hooks) {
     "showPin",
     "zoom",
     "turn",
+    "setBrand",
   ]) {
     const method = /** @type {any} */ (api)[name];
     /** @type {any} */ (api)[name] = (...args) => {
@@ -675,6 +1199,8 @@ export function createFloor(container, hooks) {
       return result;
     };
   }
+  setAmbience(0);
+  showScenery({ outdoor: false, sink: 1, overhead: false });
   fitCam();
   tick();
   return api;

@@ -11,6 +11,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     locale: "fa-IR",
     timezoneId: "Asia/Tehran",
+    // The café's entrance film plays only without reduced motion; e2e/entrance.spec.mjs turns it on.
+    reducedMotion: "reduce",
     trace: "retain-on-failure",
   },
   projects: [
