@@ -15,7 +15,7 @@
 | `web/src/saas-console.js` | The SaaS console (`/saas-admin`), bundled on its own as `/saas-admin.js` |
 | `web/src/state.js` | Shared frontend state: the booking `state` and the mutable `store` |
 | `web/src/dom.js` | `byId()`, typed from `web/index.html`; and the `html` tag and `setHtml()`, the only way markup reaches the page |
-| `web/src/floor3d/` | The café's booking page and floor editor in 3D: `view.js` (booking, holds, payments, editing, the entrance and walking), `model.js` (table types, zones, overlaps, where a walker may step; pure), `engine.js` (the three.js scene and its views), `scenery.js` (street, façade, ceiling, lamps and the dusk light), `walker.js` (keys, drag-to-look and joystick), bundled on its own as `/floor3d.js` and loaded by `loader.js` only on a café's page |
+| `web/src/floor3d/` | The café's booking page and floor editor in 3D: `view.js` (booking, holds, payments, editing, the entrance and walking), `model.js` (table types, zones, overlaps, where a walker may step; pure), `engine.js` (the three.js scene and its views), `scenery.js` (street, façade, ceiling, lamps and the dusk light), `surfaces.js` (wood, parquet, plaster, fabric, marble, brick, stone and asphalt drawn in code), `walker.js` (keys, drag-to-look and joystick), bundled on its own as `/floor3d.js` and loaded by `loader.js` only on a café's page |
 | `web/css/main/`, `editor/`, `saas/` | Stylesheets by feature. Each folder is served as one file (`/styles.css`, `/editor.css`, `/saas-admin.css`), its files joined in name order |
 | `db/schema.ts`, `drizzle/` | The schema and D1 migrations, applied in order |
 
@@ -45,6 +45,11 @@ The scene has three views (`engine.js`); the booking view is the one every booki
 - **Dollhouse** (`iso`): the orthographic isometric view for booking and the editor. The room's front and right walls, the ceiling and the street are hidden, the light is daylight, and the scene draws on demand.
 - **Entrance** (`intro`): a perspective camera on the street at dusk; the doors open, the camera flies in, then up, while the façade and the buildings next door sink into the ground and the light turns to day. It ends in the dollhouse with a dolly zoom (the camera backs far away as its lens narrows), so the hand-over to the orthographic camera cannot be seen. It plays once per visit (`sessionStorage`), never with `prefers-reduced-motion`, and the booking controls appear when it ends or is skipped. The page waits at most 9 seconds for it.
 - **Walking** (`walk`): first person at eye height, with WASD or the arrow keys, dragging to look, the wheel, and a joystick on touch screens. `model.js` `walkTo()` keeps the walker in the hall and terrace, out through the door only, and round tables, plants and the bar. Tapping a table walks up to it and opens the same booking panel; labels show only for tables in view. The editor always switches back to the dollhouse.
+
+How it looks depends on the device:
+
+- **With a GPU** the café is drawn rich: real surfaces from `surfaces.js`, the light and reflections of a room (an environment map) on every surface, soft sun shadows, soft shade under furniture and where walls meet the floor, and furniture with rounded edges. Light goes through a neutral film-like tone curve. The surfaces need no downloads: each is drawn in code into a colour map and a bump-and-roughness map that tile, a few milliseconds at a time (and a few ms of each frame while a film plays), so nothing stutters. Materials are plain until their surface is ready.
+- **Without one** (a software renderer, as in CI and on some weak devices) it keeps the plain look: flat colours, no shadows, no shade patches and plain boxes, so each frame costs what it did before.
 
 ## Times
 

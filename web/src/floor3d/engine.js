@@ -7,14 +7,31 @@
 // walls sink away; and walking, in first person, where tapping a table walks up to it and books it
 // in the same panel. A perspective camera shoots both, and hands over to the orthographic one with
 // a dolly zoom, so the switch cannot be seen.
+//
+// With a GPU the café is drawn rich (surfaces.js, a room's reflected light, soft shadows and shade);
+// without one it keeps plain colours, so a software renderer draws no more than it did.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { TYPES, clampPos, seatsOf, snap, walkObstacles, walkTo, zoneOf } from "./model.js";
 import { createScenery } from "./scenery.js";
+import { createSurfaces, fit } from "./surfaces.js";
 import { createWalker } from "./walker.js";
 
 const fa = (n) => Number(n).toLocaleString("fa-IR");
+/**
+ * A white-on-clear mask drawn on a small canvas, for patches of shade.
+ * @param {(g: CanvasRenderingContext2D, n: number) => void} paint
+ */
+function shadeTexture(paint, n = 128) {
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  paint(g, n);
+  return new THREE.CanvasTexture(c);
+}
 const ISO = new THREE.Vector3(26, 26, 26),
   TOP = new THREE.Vector3(0, 45, 0.01);
 const EYE = 1.62,
@@ -79,8 +96,11 @@ export function createFloor(container, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // A film-like response to light: bright lamps roll off softly instead of clipping flat.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
   // Without a GPU (a software renderer), shadows and a high pixel ratio cost too much: drop them.
   const gl = renderer.getContext(),
     info = gl.getExtension("WEBGL_debug_renderer_info"),
@@ -104,6 +124,12 @@ export function createFloor(container, hooks) {
     renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1);
   }
+  /**
+   * With a GPU the café is drawn rich: real surfaces (wood, parquet, plaster, fabric, marble,
+   * brick, stone) and the light of a room reflected in them. Without one it keeps plain colours.
+   */
+  const rich = !software;
+  if (!rich) renderer.toneMapping = THREE.NoToneMapping;
   container.appendChild(renderer.domElement);
   const labels = new CSS2DRenderer();
   Object.assign(labels.domElement.style, { position: "absolute", top: "0", left: "0" });
@@ -133,6 +159,10 @@ export function createFloor(container, hooks) {
   let active = camera;
   /** @type {View} */
   let view = "iso";
+  /** How strongly the floor shows tables' states: less when walking among them. */
+  const statusK = () => (view === "walk" ? 0.4 : 1);
+  /** The last colouring, repainted when the view changes. @type {((item: SceneItem) => any) | null} */
+  let lastStyle = null;
   const frust = () => {
     const { w, h } = size(),
       span = Math.max(layout.room.w, layout.room.d + layout.room.terrace) + 6;
@@ -165,6 +195,20 @@ export function createFloor(container, hooks) {
 
   const hemi = new THREE.HemisphereLight("#fff8f0", "#d9c8b5", 1.5);
   scene.add(hemi);
+  // Rich: the soft light and reflections of a bright room fall on every surface, so the sky light
+  // only tints. A shadowed corner then still shows its wood, and varnish and metal shine.
+  /** @type {THREE.Texture | null} */
+  let envMap = null;
+  if (rich) {
+    const pmrem = new THREE.PMREMGenerator(renderer),
+      room = new RoomEnvironment();
+    envMap = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    scene.environment = envMap;
+  }
+  const HEMI = rich ? [0.55, 0.25] : [1.5, 0.55],
+    ENV = [0.55, 0.22];
   const sun = new THREE.DirectionalLight("#fff3e3", 2.0);
   sun.position.set(14, 26, 10);
   sun.castShadow = true;
@@ -178,10 +222,13 @@ export function createFloor(container, hooks) {
     far: 90,
   });
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  // Soft-edged shadows, as from a sky rather than a point.
+  sun.shadow.radius = 4;
   scene.add(sun);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 700),
-    new THREE.MeshStandardMaterial({ color: "#ebe2d8", roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: "#ebe2d8", roughness: 0.9, envMapIntensity: 0.4 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -189,7 +236,18 @@ export function createFloor(container, hooks) {
 
   /** @param {THREE.ColorRepresentation} c @param {object} [o] */
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
-  const scenery = createScenery(scene, M);
+  const surfaces = createSurfaces({
+    rich,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+    onReady: () => invalidate(),
+  });
+  /**
+   * A material of a real surface, tinted by its colour; the surface's map gives the roughness.
+   * @param {import("./surfaces.js").Kind} kind @param {THREE.ColorRepresentation} c @param {object} [o]
+   */
+  const S = (kind, c, o = {}) =>
+    surfaces.material(kind, { color: c, roughness: rich ? 1 : 0.8, ...o });
+  const scenery = createScenery(scene, M, S);
   let sceneryStale = true;
   /** The lamps over the tables, shown with the ceiling. @type {THREE.Object3D[]} */
   let pendants = [];
@@ -206,7 +264,8 @@ export function createFloor(container, hooks) {
   /** @param {number} a */
   function setAmbience(a) {
     ambience = a;
-    hemi.intensity = 1.5 + (0.55 - 1.5) * a;
+    hemi.intensity = HEMI[0] + (HEMI[1] - HEMI[0]) * a;
+    scene.environmentIntensity = ENV[0] + (ENV[1] - ENV[0]) * a;
     hemi.color.lerpColors(LIGHT.hemiSky[0], LIGHT.hemiSky[1], a);
     hemi.groundColor.lerpColors(LIGHT.hemiGround[0], LIGHT.hemiGround[1], a);
     sun.intensity = 2 + (0.55 - 2) * a;
@@ -240,7 +299,7 @@ export function createFloor(container, hooks) {
   }
   /** @param {THREE.Group} g @param {THREE.Material} mat */
   function box(g, w, h, d, x, y, z, mat, cast = true) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(fit(new THREE.BoxGeometry(w, h, d), mat), mat);
     m.position.set(x, y, z);
     m.castShadow = cast;
     m.receiveShadow = true;
@@ -258,6 +317,69 @@ export function createFloor(container, hooks) {
     g.add(o);
   }
 
+  // Contact shade: the dark patch a table or a plant holds over the floor, and the dusk where floor
+  // meets wall. Light the room's own things block, which plain lighting misses, and which keeps
+  // them from looking pasted on the floor.
+  const shadeTex = {
+    round: shadeTexture((g, n) => {
+      const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      grad.addColorStop(0, "#fff");
+      grad.addColorStop(0.45, "rgba(255,255,255,0.75)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, n, n);
+    }),
+    square: shadeTexture((g, n) => {
+      g.filter = `blur(${n / 10}px)`;
+      g.fillStyle = "#fff";
+      g.fillRect(n * 0.22, n * 0.22, n * 0.56, n * 0.56);
+    }),
+    edge: shadeTexture((g, n) => {
+      const grad = g.createLinearGradient(0, 0, 0, n);
+      grad.addColorStop(0, "#fff");
+      grad.addColorStop(0.3, "rgba(255,255,255,0.45)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, n, n);
+    }),
+  };
+  /**
+   * A patch of shade, flat on the floor unless `geo` is turned otherwise.
+   * @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {keyof typeof shadeTex} kind
+   */
+  function shade(g, geo, kind, strength, x, y, z) {
+    // Without a GPU every see-through layer costs its whole area again: the plain look goes without.
+    if (!rich) {
+      geo.dispose();
+      return null;
+    }
+    const m = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: "#1d130c",
+        alphaMap: shadeTex[kind],
+        transparent: true,
+        opacity: strength,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    m.position.set(x, y, z);
+    m.renderOrder = -1;
+    g.add(m);
+    return m;
+  }
+  /** Shade lying on the floor, `w` by `d`. */
+  const floorShade = (g, w, d, kind, strength, x, y, z) =>
+    shade(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), kind, strength, x, y, z);
+
+  /**
+   * A box with softened edges, as furniture has; a plain box without a GPU, where every extra
+   * vertex counts.
+   */
+  const roundedBox = (w, h, d, segments, radius) =>
+    rich ? new RoundedBoxGeometry(w, h, d, segments, radius) : new THREE.BoxGeometry(w, h, d);
+
   /** @type {THREE.Group | null} */
   let roomG = null;
   /** @type {THREE.GridHelper | null} */
@@ -270,12 +392,46 @@ export function createFloor(container, hooks) {
     const g = (roomG = new THREE.Group());
     scene.add(g);
     const { w, d, terrace } = layout.room;
-    box(g, w + 0.4, 0.2, d + 0.4, 0, 0.1, 0, M("#d9b48c"), false);
-    for (let x = -w / 2; x < w / 2; x += 1.2)
-      box(g, 0.03, 0.01, d + 0.2, x, 0.205, 0, M("#c49a6f"), false);
-    const wallM = M("#f7f1ea");
+    box(g, w + 0.4, 0.2, d + 0.4, 0, 0.1, 0, rich ? S("parquet", "#c79f7b") : M("#d9b48c"), false);
+    if (!rich)
+      for (let x = -w / 2; x < w / 2; x += 1.2)
+        box(g, 0.03, 0.01, d + 0.2, x, 0.205, 0, M("#c49a6f"), false);
+    const wallM = S("plaster", "#f7f1ea");
     box(g, w + 0.4, 3.2, 0.3, 0, 1.7, -d / 2 - 0.2, wallM);
     box(g, 0.3, 3.2, d + 0.6, -w / 2 - 0.2, 1.7, 0, wallM);
+    // Skirting along the walls, and the dusk where they meet the floor.
+    const skirtM = S("wood", "#5e3f2b");
+    box(g, w + 0.1, 0.12, 0.04, 0, 0.26, -d / 2 - 0.03, skirtM, false);
+    box(g, 0.04, 0.12, d + 0.1, -w / 2 - 0.03, 0.26, 0, skirtM, false);
+    const ao = 0.3;
+    floorShade(g, w, 1.1, "edge", ao, 0, 0.203, -d / 2 + 0.5);
+    shade(
+      g,
+      new THREE.PlaneGeometry(1.1, d).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),
+      "edge",
+      ao,
+      -w / 2 + 0.5,
+      0.203,
+      0,
+    );
+    shade(
+      g,
+      new THREE.PlaneGeometry(w, 0.9).rotateZ(Math.PI),
+      "edge",
+      ao * 0.6,
+      0,
+      0.65,
+      -d / 2 - 0.045,
+    );
+    shade(
+      g,
+      new THREE.PlaneGeometry(d, 0.9).rotateZ(Math.PI).rotateY(Math.PI / 2),
+      "edge",
+      ao * 0.6,
+      -w / 2 - 0.045,
+      0.65,
+      0,
+    );
     const glass = new THREE.MeshStandardMaterial({
       color: "#bcd7e6",
       roughness: 0.1,
@@ -287,14 +443,35 @@ export function createFloor(container, hooks) {
     for (let i = 0; i < nWin; i++) {
       const x = -w / 2 + (i + 0.5) * (w / nWin) - 1;
       box(g, 3, 1.6, 0.05, x, 1.9, -d / 2 - 0.03, glass, false);
-      box(g, 3.2, 0.12, 0.2, x, 1.05, -d / 2 + 0.02, M("#8a5a36"));
+      box(g, 3.2, 0.12, 0.2, x, 1.05, -d / 2 + 0.02, S("wood", "#8a5a36"));
     }
     if (terrace > 0) {
-      box(g, w + 0.4, 0.14, terrace + 0.6, 0, 0.07, d / 2 + terrace / 2 + 0.3, M("#e3dbd1"), false);
-      for (let x = -w / 2; x <= w / 2; x += 2)
-        box(g, 0.04, 0.01, terrace + 0.4, x, 0.145, d / 2 + terrace / 2 + 0.3, M("#d3c8bb"), false);
+      box(
+        g,
+        w + 0.4,
+        0.14,
+        terrace + 0.6,
+        0,
+        0.07,
+        d / 2 + terrace / 2 + 0.3,
+        rich ? S("stone", "#e0d8cd") : M("#e3dbd1"),
+        false,
+      );
+      if (!rich)
+        for (let x = -w / 2; x <= w / 2; x += 2)
+          box(
+            g,
+            0.04,
+            0.01,
+            terrace + 0.4,
+            x,
+            0.145,
+            d / 2 + terrace / 2 + 0.3,
+            M("#d3c8bb"),
+            false,
+          );
       const half = (w - 3) / 2,
-        lowM = M("#efe6dc"),
+        lowM = S("plaster", "#efe6dc"),
         gl = new THREE.MeshStandardMaterial({
           color: "#d6e6ee",
           transparent: true,
@@ -307,8 +484,12 @@ export function createFloor(container, hooks) {
         box(g, half, 1.6, 0.05, cx, 1.6, d / 2 + 0.2, gl, false);
       });
       for (let x = -w / 2 + 1; x <= w / 2 - 1; x += 2.2) {
-        box(g, 1.6, 0.5, 0.5, x, 0.4, d / 2 + terrace + 0.3, M("#a07a58"));
-        const hedge = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), M("#5aa66e"));
+        box(g, 1.6, 0.5, 0.5, x, 0.4, d / 2 + terrace + 0.3, S("wood", "#8d6a4c"));
+        const hedge = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 12, 10),
+          M("#4d7f55", { roughness: 0.9 }),
+        );
+        hedge.castShadow = true;
         hedge.position.set(x, 0.8, d / 2 + terrace + 0.3);
         hedge.scale.set(1.6, 0.7, 0.9);
         g.add(hedge);
@@ -332,7 +513,7 @@ export function createFloor(container, hooks) {
   const pickables = [];
   /** @param {SceneItem} it @param {THREE.Group} g @param {THREE.BufferGeometry} geo @param {THREE.Material} m */
   function part(it, g, geo, m, x, y, z, ry = 0) {
-    const o = new THREE.Mesh(geo, m);
+    const o = new THREE.Mesh(fit(geo, m), m);
     o.position.set(x, y, z);
     o.rotation.y = ry;
     o.castShadow = true;
@@ -349,27 +530,61 @@ export function createFloor(container, hooks) {
     g.rotation.y = (-it.rot * Math.PI) / 180;
     it.group = g;
     it.mats = [];
-    const mat = (c) => {
-      const m = M(c, { transparent: true });
+    /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
+    const mat = (c, kind, o = {}) => {
+      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
       it.mats?.push(m);
       return m;
     };
+    const metal = mat("#2b2622", undefined, { metalness: 0.75, roughness: 0.35 });
     if (it.type === "vip") {
       const w = it.w || 6,
         d = it.d || 6;
-      part(it, g, new THREE.BoxGeometry(w, 0.14, d), mat("#7d5236"), 0, 0.27, 0);
-      part(it, g, new THREE.BoxGeometry(w - 1, 0.02, d - 1.2), mat("#b0473f"), 0, 0.35, 0);
+      part(it, g, roundedBox(w, 0.14, d, 2, 0.04), mat("#7d5236", "wood"), 0, 0.27, 0);
+      part(
+        it,
+        g,
+        new THREE.BoxGeometry(w - 1, 0.02, d - 1.2),
+        mat("#8e3b34", "fabric"),
+        0,
+        0.35,
+        0,
+      );
       zlabel(g, "VIP", 0, d / 2 + 0.5);
     } else if (it.type === "bar") {
-      part(it, g, new THREE.BoxGeometry(6.4, 1.1, 1.1), mat("#5b3a26"), 0, 0.75, 0);
-      part(it, g, new THREE.BoxGeometry(6.6, 0.08, 1.3), mat("#e8e0d6"), 0, 1.34, 0);
-      part(it, g, new THREE.BoxGeometry(1, 0.7, 0.6), mat("#c9ccd1"), 1.6, 1.73, -0.1);
+      floorShade(g, 7.6, 2.6, "square", 0.32, 0, 0.215, 0.1);
+      part(it, g, new THREE.BoxGeometry(6.4, 1.1, 1.1), mat("#5b3a26", "wood"), 0, 0.75, 0);
+      part(
+        it,
+        g,
+        roundedBox(6.6, 0.08, 1.3, 2, 0.03),
+        mat("#ece6de", "marble", { roughness: rich ? 1 : 0.3 }),
+        0,
+        1.34,
+        0,
+      );
+      part(
+        it,
+        g,
+        roundedBox(1, 0.7, 0.6, 2, 0.06),
+        mat(
+          "#e3e6ea",
+          undefined,
+          rich
+            ? { metalness: 0.65, roughness: 0.28, envMapIntensity: 2 }
+            : { metalness: 0.3, roughness: 0.3 },
+        ),
+        1.6,
+        1.73,
+        -0.1,
+      );
+      const leather = mat("#3a2a20", undefined, { roughness: 0.55 });
       for (let i = 0; i < 4; i++) {
         part(
           it,
           g,
-          new THREE.CylinderGeometry(0.25, 0.25, 0.1, 16),
-          mat("#3a2a20"),
+          new THREE.CylinderGeometry(0.25, 0.25, 0.1, 24),
+          leather,
           -2.2 + i * 1.5,
           0.95,
           1,
@@ -377,20 +592,52 @@ export function createFloor(container, hooks) {
         part(
           it,
           g,
-          new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8),
-          mat("#3a2a20"),
+          new THREE.CylinderGeometry(0.04, 0.04, 0.8, 10),
+          metal,
           -2.2 + i * 1.5,
           0.55,
           1,
         );
+        if (rich)
+          part(
+            it,
+            g,
+            new THREE.TorusGeometry(0.18, 0.015, 6, 24).rotateX(Math.PI / 2),
+            metal,
+            -2.2 + i * 1.5,
+            0.45,
+            1,
+          );
       }
     } else {
-      part(it, g, new THREE.CylinderGeometry(0.32, 0.25, 0.5, 14), mat("#c8a27c"), 0, 0.45, 0);
-      part(it, g, new THREE.SphereGeometry(0.55, 12, 10), mat("#4f9a62"), 0, 1.05, 0).scale.y = 1.3;
+      floorShade(g, 1.5, 1.5, "round", 0.4, 0, 0.215, 0);
+      part(
+        it,
+        g,
+        new THREE.CylinderGeometry(0.32, 0.25, 0.5, 24),
+        mat("#b9825f", "plaster"),
+        0,
+        0.45,
+        0,
+      );
+      part(
+        it,
+        g,
+        new THREE.SphereGeometry(0.55, 16, 12),
+        mat("#4d7f55", undefined, { roughness: 0.9 }),
+        0,
+        1.05,
+        0,
+      ).scale.y = 1.3;
     }
     const r =
       it.type === "vip" ? Math.max(it.w || 6, it.d || 6) / 2 + 0.3 : it.type === "bar" ? 3.6 : 0.8;
-    it.ringMat = new THREE.MeshBasicMaterial({ color: "#7a4b2a", transparent: true, opacity: 0 });
+    it.ringMat = new THREE.MeshBasicMaterial({
+      color: "#7a4b2a",
+      transparent: true,
+      opacity: 0,
+      toneMapped: false,
+    });
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.12, r, 48), it.ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.4;
@@ -405,15 +652,16 @@ export function createFloor(container, hooks) {
     t.mats = [];
     const zn = zoneOf(layout, t),
       seats = seatsOf(t);
-    const mat = (c) => {
-      const m = M(c, { transparent: true });
+    /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
+    const mat = (c, kind, o = {}) => {
+      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
       t.mats?.push(m);
       return m;
     };
     const y0 = zn === "vip" ? 0.35 : zn === "terrace" ? 0.14 : 0.21;
-    const wood = mat("#a8714a"),
-      dark = mat("#3d2c22"),
-      seat = mat(zn === "vip" ? "#5a3d6b" : zn === "terrace" ? "#e9e2d6" : "#d7c3ad");
+    const wood = mat("#a06c47", "wood"),
+      dark = mat("#2b2622", undefined, { metalness: 0.7, roughness: 0.35 }),
+      seat = mat(zn === "vip" ? "#4f3560" : zn === "terrace" ? "#e4dccf" : "#c8a888", "fabric");
     const shape = t.type.replace(/\d/g, "");
     let ringGeo, glowGeo;
     if (shape === "round") {
@@ -440,12 +688,22 @@ export function createFloor(container, hooks) {
       ringGeo = new THREE.ShapeGeometry(s);
       glowGeo = new THREE.PlaneGeometry(w - 0.2, d - 0.2);
     }
-    t.ringMat = new THREE.MeshBasicMaterial({ color: "#2fb87b", transparent: true, opacity: 0.9 });
+    t.ringMat = new THREE.MeshBasicMaterial({
+      color: "#2fb87b",
+      transparent: true,
+      opacity: 0.9,
+      toneMapped: false,
+    });
     const ring = new THREE.Mesh(ringGeo, t.ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = y0 + 0.02;
     g.add(ring);
-    t.glowMat = new THREE.MeshBasicMaterial({ color: "#2fb87b", transparent: true, opacity: 0.12 });
+    t.glowMat = new THREE.MeshBasicMaterial({
+      color: "#2fb87b",
+      transparent: true,
+      opacity: 0.12,
+      toneMapped: false,
+    });
     const glow = new THREE.Mesh(glowGeo, t.glowMat);
     glow.rotation.x = -Math.PI / 2;
     glow.position.y = y0 + 0.015;
@@ -453,15 +711,27 @@ export function createFloor(container, hooks) {
     /** @param {THREE.BufferGeometry} geo @param {THREE.Material} m */
     const P = (geo, m, x, y, z, ry = 0) => part(t, g, geo, m, x, y0 + y, z, ry);
     const chair = (x, z, ry) => {
-      P(new THREE.BoxGeometry(0.55, 0.08, 0.55), seat, x, 0.48, z, ry);
+      P(roundedBox(0.55, 0.1, 0.55, 2, 0.04), seat, x, 0.48, z, ry);
       const b = new THREE.Vector3(0, 0, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
-      P(new THREE.BoxGeometry(0.55, 0.55, 0.07), seat, x + b.x, 0.78, z + b.z, ry);
-      P(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6), dark, x, 0.23, z, 0);
+      P(roundedBox(0.55, 0.55, 0.08, 2, 0.035), seat, x + b.x, 0.78, z + b.z, ry);
+      P(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 10), dark, x, 0.23, z, 0);
+      if (rich) P(new THREE.CylinderGeometry(0.2, 0.22, 0.02, 20), dark, x, 0.01, z, 0);
     };
+    // The shade of the whole set on the floor.
+    const strength = 0.26;
+    if (shape === "round") {
+      const r = seats > 2 ? 1.55 : 1.25;
+      floorShade(g, r * 2.3, r * 2.3, "round", strength, 0, y0 + 0.004, 0);
+    } else {
+      const w = shape === "long" ? 3.9 : shape === "booth" ? 3.4 : 2.7,
+        d = shape === "long" ? 2.6 : shape === "booth" ? (seats > 4 ? 3.8 : 3) : 2.7;
+      floorShade(g, w * 1.25, d * 1.25, "square", strength, 0, y0 + 0.004, 0);
+    }
     if (shape === "round") {
       const r = seats > 2 ? 0.75 : 0.55;
-      P(new THREE.CylinderGeometry(r, r, 0.07, 32), wood, 0, 0.78, 0);
-      P(new THREE.CylinderGeometry(0.07, 0.2, 0.75, 10), dark, 0, 0.38, 0);
+      P(new THREE.CylinderGeometry(r, r, 0.06, 48), wood, 0, 0.78, 0);
+      P(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 12), dark, 0, 0.39, 0);
+      if (rich) P(new THREE.CylinderGeometry(0.28, 0.32, 0.04, 24), dark, 0, 0.02, 0);
       for (let i = 0; i < seats; i++) {
         const a = (i / seats) * Math.PI * 2 + (seats === 2 ? Math.PI / 2 : Math.PI / 4),
           cr = r + 0.45;
@@ -469,10 +739,16 @@ export function createFloor(container, hooks) {
       }
       if (zn === "terrace" && seats > 2) {
         P(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 8), dark, 0, 1.6, 0);
-        P(new THREE.ConeGeometry(1.7, 0.6, 8), mat("#f2e8d8"), 0, 2.8, 0);
+        P(
+          new THREE.ConeGeometry(1.7, 0.6, 16, 1, true),
+          mat("#efe5d4", "fabric", { side: THREE.DoubleSide }),
+          0,
+          2.8,
+          0,
+        );
       }
     } else if (shape === "square") {
-      P(new THREE.BoxGeometry(1.3, 0.07, 1.3), wood, 0, 0.78, 0);
+      P(roundedBox(1.3, 0.06, 1.3, 2, 0.025), wood, 0, 0.78, 0);
       [
         [-0.5, -0.5],
         [0.5, -0.5],
@@ -484,7 +760,7 @@ export function createFloor(container, hooks) {
       chair(-1.05, 0, Math.PI / 2);
       chair(1.05, 0, -Math.PI / 2);
     } else if (shape === "long") {
-      P(new THREE.BoxGeometry(2.8, 0.07, 1.2), wood, 0, 0.78, 0);
+      P(roundedBox(2.8, 0.06, 1.2, 2, 0.025), wood, 0, 0.78, 0);
       [
         [-1.3, -0.5],
         [1.3, -0.5],
@@ -498,12 +774,12 @@ export function createFloor(container, hooks) {
     } else {
       const len = seats > 4 ? 2.8 : 2,
         off = (len + 0.6) / 2 + 0.1;
-      P(new THREE.BoxGeometry(1.1, 0.07, len - 0.3), wood, 0.2, 0.74, 0);
+      P(roundedBox(1.1, 0.06, len - 0.3, 2, 0.025), wood, 0.2, 0.74, 0);
       P(new THREE.BoxGeometry(0.08, 0.7, 0.08), dark, 0.2, 0.37, 0);
-      P(new THREE.BoxGeometry(0.8, 0.45, len + 0.6), seat, -0.95, 0.23, 0);
-      P(new THREE.BoxGeometry(0.25, 0.9, len + 0.6), seat, -1.35, 0.55, 0);
-      P(new THREE.BoxGeometry(len > 2 ? 2.3 : 1.7, 0.45, 0.7), seat, 0, 0.23, off);
-      if (seats > 4) P(new THREE.BoxGeometry(2.3, 0.45, 0.7), seat, 0, 0.23, -off);
+      P(roundedBox(0.8, 0.45, len + 0.6, 3, 0.08), seat, -0.95, 0.23, 0);
+      P(roundedBox(0.25, 0.9, len + 0.6, 3, 0.08), seat, -1.35, 0.55, 0);
+      P(roundedBox(len > 2 ? 2.3 : 1.7, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, off);
+      if (seats > 4) P(roundedBox(2.3, 0.45, 0.7, 3, 0.08), seat, 0, 0.23, -off);
     }
     // A lamp over every table under the roof; seen only from inside.
     if (zn !== "terrace") {
@@ -687,6 +963,8 @@ export function createFloor(container, hooks) {
     walker.enable(next === "walk");
     if (next !== "iso") fly = null;
     placeLabels();
+    // Walking, the floor's colours only hint at a table's state: its label says it.
+    if (lastStyle) api.paint(lastStyle);
     hooks.onView?.(next);
   }
   container.dataset.view = view;
@@ -889,6 +1167,8 @@ export function createFloor(container, hooks) {
       }
       invalid = true;
     }
+    // While a film plays the browser has little time between frames: lend the surfaces some.
+    if (view !== "iso") surfaces.work(3);
     if (view !== "iso") {
       scenery.update(t);
       if (view === "walk")
@@ -918,7 +1198,7 @@ export function createFloor(container, hooks) {
     const pulsing = /** @type {SceneItem[]} */ (layout.items).some((it) => it.pulse);
     if ((pulsing || pin.visible) && !lessMotion.matches && t - lastAmbient > 0.1) {
       lastAmbient = t;
-      const glow = 0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2;
+      const glow = (0.1 + (0.12 * (1 + Math.sin(t * 3.2))) / 2) * statusK();
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
         if (it.pulse && it.glowMat) it.glowMat.opacity = glow;
       });
@@ -1090,6 +1370,8 @@ export function createFloor(container, hooks) {
      * @param {(item: SceneItem) => { color: string, off?: boolean, pulse?: boolean, warn?: boolean, selected?: boolean }} styleOf
      */
     paint(styleOf) {
+      lastStyle = styleOf;
+      const k = statusK();
       /** @type {SceneItem[]} */ (layout.items).forEach((it) => {
         const s = styleOf(it);
         if (it.kind === "decor") {
@@ -1100,8 +1382,8 @@ export function createFloor(container, hooks) {
         it.pulse = Boolean(s.pulse);
         it.ringMat.color.set(s.color);
         it.glowMat.color.set(s.color);
-        it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16;
-        it.ringMat.opacity = s.off ? 0.35 : 0.95;
+        it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16 * k;
+        it.ringMat.opacity = (s.off ? 0.35 : 0.95) * (k < 1 ? 0.6 : 1);
         it.mats?.forEach((m) => {
           m.opacity = s.off ? 0.28 : 1;
           m.depthWrite = !s.off;
@@ -1174,6 +1456,9 @@ export function createFloor(container, hooks) {
       removeEventListener("resize", onResize);
       walker.dispose();
       scenery.dispose();
+      surfaces.dispose();
+      envMap?.dispose();
+      Object.values(shadeTex).forEach((t) => t.dispose());
       disposeGroup(roomG);
       disposeGroup(itemsG);
       controls.dispose();

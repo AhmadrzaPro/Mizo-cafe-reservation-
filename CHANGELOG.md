@@ -36,6 +36,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - The booking page opens with a short film: the café's street at dusk, the café's name on a neon sign over the door, the doors opening, the camera flying in and up as the front walls sink into the floor plan. «رد شدن» or Escape skips it; it plays once per visit and never with reduced motion.
 - «گشت در کافه» walks through the café in first person, under pendant lamps and fairy lights, with WASD or the arrow keys, dragging to look, or a joystick on touch screens. Tapping a table walks up to it and opens the booking panel; «نقشه‌ی کافه» or Escape goes back to the floor plan.
 - The floor plan gains a menu board and fairy lights on its walls.
+- The café looks real on devices with a GPU: oak parquet, plaster walls, wooden tables, upholstered seats, a marble bar, a brick façade and stone pavements, all drawn in code with no downloads; the light of a room reflected in them, soft shadows and shade under furniture, and rounded furniture edges. Devices without a GPU keep the plain look.
 - With reduced motion, free tables glow steadily instead of pulsing and the pin stands still, so an idle floor plan is not redrawn.
 
 ### Changed: the booking page is the café's 3D floor
