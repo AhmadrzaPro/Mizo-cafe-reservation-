@@ -9,7 +9,9 @@ import {
   clampPos,
   exportLayout,
   fits,
+  mapBoard,
   menuBoard,
+  rightWindows,
   nextName,
   overlaps,
   stairSpot,
@@ -198,6 +200,33 @@ test("the menu board hangs on the left wall, and the stair leaves room to stand 
     st.x - R >= -8 + 2.6 || Math.abs(st.z - b.z) >= b.w / 2 + R,
     "clear of the board and the space in front of it",
   );
+});
+
+test("the location board hangs between the right wall's windows, and the stair leaves it room", () => {
+  for (const d of [6, 8, 10, 11, 16, 20, 30]) {
+    const room = { w: 16, d, terrace: 0 },
+      b = mapBoard(room),
+      win = rightWindows(room);
+    assert.ok(b, `a board in a ${d} m hall`);
+    assert.ok(
+      b.z - b.w / 2 >= -d / 2 + 0.2 && b.z + b.w / 2 <= d / 2 - 0.2,
+      `inside a ${d} m hall`,
+    );
+    for (const z of win.z)
+      assert.ok(Math.abs(b.z - z) >= b.w / 2 + win.w / 2, `clear of the window at ${z}`);
+    assert.ok(b.y - b.h / 2 > 0.9 && b.y + b.h / 2 < 3, "above the tables, below the ceiling");
+  }
+  assert.equal(mapBoard({ w: 16, d: 4, terrace: 0 }), null, "no room in a tiny hall");
+  for (const items of [[], [table("a", "round4", -6, -3.5)]]) {
+    const layout = { room: { w: 16, d: 11, terrace: 0 }, items },
+      b = /** @type {NonNullable<ReturnType<typeof mapBoard>>} */ (mapBoard(layout.room)),
+      st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+      R = UPSTAIRS.stairR;
+    assert.ok(
+      st.x + R <= 8 - 2.6 || Math.abs(st.z - b.z) >= b.w / 2 + R,
+      "clear of the board and the space in front of it",
+    );
+  }
 });
 
 test("upstairs, everything stands clear of the stairwell, its landing and each other", () => {

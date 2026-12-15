@@ -1413,7 +1413,7 @@ body[data-mode="cafe"] > main {
 .floor-scene[data-view="walk"] .tlabel {
   transform: scale(0.92);
 }
-/* The menu board: a button to read it when close, and a bar while reading it. */
+/* The menu and location boards: a button to read one when close, and a bar while reading it. */
 .menu-open,
 .menu-bar {
   display: none;
@@ -1441,8 +1441,12 @@ body[data-mode="cafe"] > main {
   height: 19px;
   fill: currentColor;
 }
-.floor-app[data-view="walk"][data-menu="near"]:not([data-mode="edit"]) .menu-open,
-.floor-app[data-view="walk"][data-menu="open"]:not([data-mode="edit"]) .menu-bar {
+.floor-app[data-view="walk"][data-board="menu"][data-menu="near"]:not([data-mode="edit"])
+  .menu-open:not(.map-open),
+.floor-app[data-view="walk"][data-board="menu"][data-menu="open"]:not([data-mode="edit"])
+  .menu-bar:not(.map-bar),
+.floor-app[data-view="walk"][data-board="map"][data-menu="near"]:not([data-mode="edit"]) .map-open,
+.floor-app[data-view="walk"][data-board="map"][data-menu="open"]:not([data-mode="edit"]) .map-bar {
   display: flex;
 }
 .menu-bar {
@@ -1467,6 +1471,31 @@ body[data-mode="cafe"] > main {
   font-weight: 700;
   padding: 7px 14px;
   cursor: pointer;
+}
+/* Where the café is, and links that open it in a map app. */
+.map-bar p {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.45;
+}
+.map-bar p small {
+  color: #d9c3ae;
+  font-size: 11px;
+}
+.map-bar a {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 14px;
+  text-decoration: none;
+}
+.map-bar a:hover {
+  background: rgba(255, 255, 255, 0.26);
 }
 .menu-bar .menu-step {
   min-width: 40px;
@@ -1577,6 +1606,18 @@ body[data-mode="cafe"] > main {
   .menu-bar {
     bottom: 16px;
     max-width: calc(100% - 16px);
+  }
+  .map-bar {
+    width: calc(100% - 16px);
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+    white-space: normal;
+  }
+  .map-bar p {
+    flex: 1 0 100%;
+    align-items: center;
+    text-align: center;
   }
   .floor-app[data-menu-cols="3"] .menu-bar .k-narrow {
     display: none;

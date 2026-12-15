@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { fit } from "./surfaces.js";
 import { FONT, canvasTexture, glowTexture, whenFont } from "./paint.js";
-import { DOOR_HALF, menuBoard, stairSpot } from "./model.js";
+import { DOOR_HALF, mapBoard, menuBoard, rightWindows, stairSpot } from "./model.js";
+import { drawLocation } from "./location.js";
 import { peopleMaterial } from "./people.js";
 import { wallBlockers, wallDressing, windowLettering } from "./interior.js";
 import { streetLife, terraceDressing } from "./street.js";
@@ -636,9 +637,7 @@ export function createScenery(scene, M, S, { rich }) {
     // The hall's right wall: missing in the dollhouse, there when walking.
     const rightM = S("plaster", "#efe6dc");
     box(cutaway, 0.3, 3.2, d + 0.6, w / 2 + 0.2, 1.7, 0, rightM);
-    const nWin = Math.max(1, Math.floor(d / 5));
-    for (let i = 0; i < nWin; i++) {
-      const z = -d / 2 + (i + 0.5) * (d / nWin);
+    for (const z of rightWindows(room).z) {
       box(cutaway, 0.05, 1.6, 2.4, w / 2 + 0.03, 1.9, z, windowM, false);
       box(cutaway, 0.2, 0.12, 2.6, w / 2 - 0.02, 1.05, z, S("wood", "#8a5a36"));
     }
@@ -673,8 +672,18 @@ export function createScenery(scene, M, S, { rich }) {
   let windowsGlass = [];
   /** The pink neon on the back wall, brighter at dusk. @type {THREE.MeshStandardMaterial | null} */
   let insideNeon = null;
-  /** The menu board's face, and where it hangs. @type {{ face: THREE.Mesh, x: number, y: number, z: number, w: number, h: number } | null} */
+  /**
+   * A board's face, and where it hangs.
+   * @typedef {{ face: THREE.Mesh, x: number, y: number, z: number, w: number, h: number }} BoardAt
+   */
+  /** The menu board. @type {BoardAt | null} */
   let menuAt = null;
+  /** The location board. @type {BoardAt | null} */
+  let mapAt = null;
+  /** Where the café is, for the location board. @type {import("./place.js").CafeLocation | null} */
+  let place = null;
+  /** @type {(() => void) | null} */
+  let redrawMap = null;
   /** The terrace heaters' glow. @type {THREE.MeshStandardMaterial | null} */
   let heat = null;
   /** The upper storey's lit windows, brighter at dusk. @type {THREE.MeshStandardMaterial[]} */
@@ -874,6 +883,39 @@ export function createScenery(scene, M, S, { rich }) {
     });
     root.add(dressing.group);
     insideNeon = dressing.neon;
+    // The location board, between two windows on the right wall: it sinks with that wall.
+    const at = mapBoard(room);
+    mapAt = null;
+    redrawMap = null;
+    if (at) {
+      const map = canvasTexture(rich ? 2048 : 1024, rich ? 1280 : 640, (g, cw, ch) =>
+        drawLocation(g, cw, ch, place),
+      );
+      redrawMap = map.redraw;
+      whenFont(map.redraw);
+      const frame = new THREE.Group();
+      frame.position.set(w / 2 + 0.02, at.y, at.z);
+      frame.rotation.y = -Math.PI / 2;
+      box(frame, at.w + 0.14, at.h + 0.14, 0.06, 0, 0, 0, S("wood", "#3b2618"));
+      const mapFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(at.w, at.h),
+        // Lit a little from within, like a print under its lamp: the hall's warm light alone
+        // tints the map orange.
+        M("#ffffff", {
+          map: map.texture,
+          emissiveMap: map.texture,
+          emissive: "#ffffff",
+          emissiveIntensity: 0.35,
+          roughness: 0.7,
+        }),
+      );
+      mapFace.position.z = 0.035;
+      frame.add(mapFace);
+      // A small brass lamp over it.
+      box(frame, 0.5, 0.05, 0.05, 0, at.h / 2 + 0.16, 0.12, brassM);
+      cutaway.add(frame);
+      mapAt = { face: mapFace, x: w / 2 + 0.005, ...at };
+    }
   }
 
   const api = {
@@ -987,6 +1029,13 @@ export function createScenery(scene, M, S, { rich }) {
     },
     /** The menu board on the left wall: its face, to tap, and its middle, size and wall (x). */
     menuBoard: () => menuAt,
+    /** The location board on the right wall, like menuBoard(); null in a hall too short for one. */
+    mapBoard: () => mapAt,
+    /** Where the café is: drawn on the location board. */
+    setLocation(/** @type {import("./place.js").CafeLocation | null} */ loc) {
+      place = loc;
+      redrawMap?.();
+    },
     /** The café's name on the neon sign. */
     setBrand(/** @type {string} */ name) {
       brand = (name || "میزو").trim().slice(0, 28) || "میزو";

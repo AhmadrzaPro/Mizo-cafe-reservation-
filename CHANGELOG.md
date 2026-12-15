@@ -44,6 +44,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - The front has lettering on its windows and an upper storey with lit, curtained windows and a balcony over the sign. A terrace gets a pergola with string lights, patio heaters and olive trees. The street has parked cars, a car passing, bicycles, a flower cart and people walking by.
 - A spiral stair leads to an upper floor, for show: walking into it climbs to a room of café tables, most of them taken, a lounge by the windows and a bookcase. Its tables are not booked, and the floor plan and editor stay one floor. The stair stands in a free corner of the hall, or along a wall; a hall with no free spot, or smaller than 7 by 6 metres, has no upper floor.
 - The menu board on the left wall is larger and lists coffees, hot drinks and cold drinks in three columns, each by its Persian and English name, without prices. Walking up to it and facing it offers «دیدن منو», and tapping the board does the same: the camera turns to the board and fills the screen with it, one column at a time on a phone, with arrows or a swipe between them. «بستن منو», Escape or a step turns back. The stair keeps clear of the board and of the space in front of it.
+- A location board hangs on the hall's right wall, between two windows: a map of Iran with a pin on the café's town, the café's name, its address and its coordinates. Walking up to it and facing it offers «دیدن موقعیت», and tapping it does the same: the camera turns to it, and a bar under it shows the address with links that open the spot in Google Maps and OpenStreetMap. Every café shows a test location in Gonbad-e Kavus for now (`TEST_LOCATION` in `web/src/floor3d/place.js`); owners cannot set their own yet.
 
 ### Changed: the booking page is the café's 3D floor
 
@@ -85,6 +86,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Fixed
 
+- Tables too big for the party no longer turn see-through on the floor plan: they stay solid, with a grey ring and a dimmed label.
 - The SaaS console trusted an identity header that any client could send.
 - Handler failures that escaped error handling.
 - The SMS panel showed send times in UTC, and instants were dated by the UTC day.

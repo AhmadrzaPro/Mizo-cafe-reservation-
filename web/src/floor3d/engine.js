@@ -98,7 +98,7 @@ function blendShot(a, b, t) {
 }
 
 /**
- * @typedef {import("./model.js").FloorItem & { group?: THREE.Group, mats?: THREE.Material[],
+ * @typedef {import("./model.js").FloorItem & { group?: THREE.Group,
  *   ringMat?: THREE.MeshBasicMaterial, glowMat?: THREE.MeshBasicMaterial, label?: HTMLElement,
  *   y0?: number, pulse?: boolean, party?: THREE.Mesh }} SceneItem
  */
@@ -108,7 +108,7 @@ function blendShot(a, b, t) {
  * @param {HTMLElement} container
  * @param {{ onPick: (item: SceneItem) => void, onEmpty: () => void,
  *   onDragEnd: (item: SceneItem, moved: boolean) => void, onView?: (view: View) => void,
- *   onMenu?: (state: string, columns: number) => void }} hooks
+ *   onMenu?: (state: string, columns: number, board: string) => void }} hooks
  */
 export function createFloor(container, hooks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -549,13 +549,8 @@ export function createFloor(container, hooks) {
     g.position.set(it.x, 0, it.z);
     g.rotation.y = (-it.rot * Math.PI) / 180;
     it.group = g;
-    it.mats = [];
     /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
-    const mat = (c, kind, o = {}) => {
-      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
-      it.mats?.push(m);
-      return m;
-    };
+    const mat = (c, kind, o = {}) => (kind ? S(kind, c, o) : M(c, o));
     const metal = mat("#2b2622", undefined, { metalness: 0.75, roughness: 0.35 });
     if (it.type === "vip") {
       const w = it.w || 6,
@@ -687,15 +682,10 @@ export function createFloor(container, hooks) {
     const g = new THREE.Group();
     g.position.set(t.x, 0, t.z);
     g.rotation.y = (-t.rot * Math.PI) / 180;
-    t.mats = [];
     const zn = zoneOf(layout, t),
       seats = seatsOf(t);
     /** @param {THREE.ColorRepresentation} c @param {import("./surfaces.js").Kind} [kind] @param {object} [o] */
-    const mat = (c, kind, o = {}) => {
-      const m = kind ? S(kind, c, { transparent: true, ...o }) : M(c, { transparent: true, ...o });
-      t.mats?.push(m);
-      return m;
-    };
+    const mat = (c, kind, o = {}) => (kind ? S(kind, c, o) : M(c, o));
     const y0 = zn === "vip" ? 0.35 : zn === "terrace" ? 0.14 : 0.21;
     const wood = mat("#a06c47", "wood"),
       dark = mat("#2b2622", undefined, { metalness: 0.7, roughness: 0.35 }),
@@ -1046,12 +1036,21 @@ export function createFloor(container, hooks) {
     // Walking, a tap on a table books it; on the menu board, opens it; anywhere else, the
     // walker goes there.
     const it = view === "iso" || tablesHere() ? hitItem() : undefined,
-      board = view === "walk" && tablesHere() ? scenery.menuBoard() : null,
-      onBoard = board && ray.intersectObject(board.face, false)[0];
+      onBoard =
+        view === "walk" && tablesHere()
+          ? /** @type {const} */ (["menu", "map"])
+              .map((kind) => {
+                const b = boardOf(kind),
+                  hit = b && ray.intersectObject(b.face, false)[0];
+                return hit && hit.distance < 9 ? { kind, d: hit.distance } : null;
+              })
+              .filter((x) => x !== null)
+              .sort((a, b) => a.d - b.d)[0]
+          : undefined;
     if (it && (mode === "edit" || it.kind === "table")) hooks.onPick(it);
-    else if (onBoard && onBoard.distance < 9) {
+    else if (onBoard) {
       hooks.onEmpty();
-      openMenu(true);
+      openMenu(true, onBoard.kind);
     } else {
       hooks.onEmpty();
       if (view === "walk") walkToward(ray.ray);
@@ -1284,62 +1283,102 @@ export function createFloor(container, hooks) {
     placeWalker();
   }
   /**
-   * Looking at the menu board up close: `k` runs from 0 (the walker's own view) to 1 (the board
-   * filling the screen) and back when `open` turns false. On a narrow screen one column shows at
-   * a time: `col` 0 is the right one, and `pan` eases towards it.
-   * @type {{ open: boolean, k: number, col: number, pan: number, swipe: number, swiped: boolean } | null}
+   * Looking at a board up close, the menu on the left wall or the location map on the right:
+   * `k` runs from 0 (the walker's own view) to 1 (the board filling the screen) and back when
+   * `open` turns false. On a narrow screen the menu shows one column at a time: `col` 0 is the
+   * right one, and `pan` eases towards it.
+   * @type {{ kind: Board, open: boolean, k: number, col: number, pan: number, swipe: number, swiped: boolean } | null}
    */
   let menuView = null;
-  /** "" in the walk, "near" close to the board and facing it, "open" looking at it up close. */
+  /** "" in the walk, "near" close to a board and facing it, "open" looking at it up close. */
   let menuState = "";
   let menuCols = 0;
-  function setMenuState(/** @type {string} */ next) {
-    const cols = next === "open" ? menuPose(0).cols : 0;
-    if (menuState === next && menuCols === cols) return;
+  /** @type {Board | ""} */
+  let menuKind = "";
+  /** @typedef {"menu" | "map"} Board */
+  const boardOf = (/** @type {Board} */ kind) =>
+    kind === "map" ? scenery.mapBoard() : scenery.menuBoard();
+  function setMenuState(/** @type {string} */ next, /** @type {Board | ""} */ kind = "") {
+    const cols = next === "open" && kind ? menuPose(0, kind).cols : 0;
+    if (menuState === next && menuCols === cols && menuKind === kind) return;
     menuState = next;
     menuCols = cols;
+    menuKind = kind;
     container.dataset.menu = next;
-    hooks.onMenu?.(next, cols);
+    container.dataset.board = kind;
+    hooks.onMenu?.(next, cols, kind);
   }
-  /** Where the camera stands to read the board: back from the wall far enough to fit it, or one column. */
-  function menuPose(/** @type {number} */ col) {
-    const b = /** @type {NonNullable<ReturnType<typeof scenery.menuBoard>>} */ (
-        scenery.menuBoard()
-      ),
+  /**
+   * Where the camera stands to read a board: back from its wall far enough to fit it, or, for the
+   * menu on a narrow screen, one column. `yaw` faces the wall.
+   */
+  function menuPose(/** @type {number} */ col, /** @type {Board} */ kind) {
+    const b = /** @type {NonNullable<ReturnType<typeof boardOf>>} */ (boardOf(kind)),
       t = Math.tan((WALK_FOV * Math.PI) / 360),
       a = persp.aspect,
-      fitH = (b.h * 1.12) / 2 / t,
-      wide = a >= 1.25,
-      dist = wide
-        ? Math.max(fitH, (b.w * 1.06) / 2 / (t * a))
-        : Math.max(fitH * 0.94, ((b.w / 3) * 0.56) / (t * a)),
+      // The location board leaves room under it for the bar with its links.
+      fitH = (b.h * (kind === "map" ? 1.24 : 1.12)) / 2 / t,
+      fitW = (b.w * 1.06) / 2 / (t * a);
+    if (kind === "map")
+      return {
+        x: b.x - Math.max(fitH, fitW),
+        y: b.y - b.h * 0.07,
+        z: b.z,
+        pan: 0,
+        cols: 1,
+        yaw: -Math.PI / 2,
+      };
+    const wide = a >= 1.25,
+      dist = wide ? Math.max(fitH, fitW) : Math.max(fitH * 0.94, ((b.w / 3) * 0.56) / (t * a)),
       // The columns run from the right as one faces the wall (-z) to the left (+z).
       pan = wide ? 0 : ((col - 1) * b.w) / 3;
-    return { x: b.x + dist, y: b.y, z: b.z, pan, cols: wide ? 1 : 3 };
+    return { x: b.x + dist, y: b.y, z: b.z, pan, cols: wide ? 1 : 3, yaw: Math.PI / 2 };
   }
-  const nearMenu = () => {
-    const b = scenery.menuBoard();
-    if (!b || me.level || climb || view !== "walk") return false;
-    return me.x - b.x < 4.6 && Math.abs(me.z - b.z) < b.w / 2 + 1.2 && Math.sin(me.yaw) > 0.45;
+  /** Which board the walker is close to and facing, if any. @returns {Board | ""} */
+  const nearBoard = () => {
+    if (me.level || climb || view !== "walk") return "";
+    const menu = scenery.menuBoard(),
+      map = scenery.mapBoard(),
+      side = Math.sin(me.yaw);
+    if (menu && me.x - menu.x < 4.6 && Math.abs(me.z - menu.z) < menu.w / 2 + 1.2 && side > 0.45)
+      return "menu";
+    if (map && map.x - me.x < 4.6 && Math.abs(me.z - map.z) < map.w / 2 + 1.2 && side < -0.45)
+      return "map";
+    return "";
   };
-  function openMenu(/** @type {boolean} */ on) {
-    if (view !== "walk" || !scenery.menuBoard()) return;
+  const nearState = () => {
+    const kind = nearBoard();
+    setMenuState(kind ? "near" : "", kind);
+  };
+  function openMenu(/** @type {boolean} */ on, /** @type {Board} */ kind = "menu") {
+    if (view !== "walk") return;
     if (on) {
-      if (me.level || climb) return;
-      if (menuView) return void (menuView.open = true);
+      if (me.level || climb || !boardOf(kind)) return;
+      if (menuView) {
+        if (menuView.kind === kind) menuView.open = true;
+        return;
+      }
       approach = null;
       dropGoal();
       me.vx = me.vz = 0;
-      menuView = { open: true, k: 0, col: 0, pan: menuPose(0).pan, swipe: 0, swiped: false };
+      menuView = {
+        kind,
+        open: true,
+        k: 0,
+        col: 0,
+        pan: menuPose(0, kind).pan,
+        swipe: 0,
+        swiped: false,
+      };
       labels.domElement.classList.add("hide");
-      setMenuState("open");
+      setMenuState("open", kind);
     } else if (menuView) menuView.open = false;
   }
   /** Turns to the board, or back, and pans between columns on a narrow screen. @param {number} dt */
   function menuStep(dt) {
     const mvw = /** @type {NonNullable<typeof menuView>} */ (menuView),
       input = walker.read(),
-      pose = menuPose(mvw.col);
+      pose = menuPose(mvw.col, mvw.kind);
     if (mvw.open && (input.forward || input.strafe || input.turn)) mvw.open = false;
     if (mvw.open && pose.cols > 1 && walker.dragging()) {
       mvw.swipe += input.dx;
@@ -1352,17 +1391,17 @@ export function createFloor(container, hooks) {
     if (!walker.dragging()) mvw.swiped = false;
     mvw.k = clamp01(mvw.k + (mvw.open ? dt / 0.9 : -dt / 0.7));
     // A turned phone or a resized window can change how many columns fit.
-    if (mvw.open) setMenuState("open");
-    mvw.pan += (menuPose(mvw.col).pan - mvw.pan) * (1 - Math.exp(-dt * 7));
+    if (mvw.open) setMenuState("open", mvw.kind);
+    mvw.pan += (pose.pan - mvw.pan) * (1 - Math.exp(-dt * 7));
     if (!mvw.open && mvw.k <= 0) {
       menuView = null;
       if (!me.level) labels.domElement.classList.remove("hide");
-      setMenuState(nearMenu() ? "near" : "");
+      nearState();
       return placeWalker();
     }
     const e = inOut(mvw.k),
       y0 = me.lift + EYE,
-      dy = Math.atan2(Math.sin(Math.PI / 2 - me.yaw), Math.cos(Math.PI / 2 - me.yaw));
+      dy = Math.atan2(Math.sin(pose.yaw - me.yaw), Math.cos(pose.yaw - me.yaw));
     persp.position.set(
       me.x + (pose.x - me.x) * e,
       y0 + (pose.y - y0) * e,
@@ -1374,7 +1413,8 @@ export function createFloor(container, hooks) {
   }
   /** Moves between the board's columns on a narrow screen: -1 to the right, 1 to the left. */
   function menuColumn(/** @type {number} */ step) {
-    if (menuView?.open) menuView.col = Math.max(0, Math.min(2, menuView.col + step));
+    if (menuView?.open && menuView.kind === "menu")
+      menuView.col = Math.max(0, Math.min(2, menuView.col + step));
   }
 
   /** @param {number} dt */
@@ -1585,7 +1625,7 @@ export function createFloor(container, hooks) {
       else {
         for (let left = gap; left > 1e-4 && view === "walk" && !menuView; left -= 0.05)
           walkStep(Math.min(0.05, left));
-        if (!menuView) setMenuState(nearMenu() ? "near" : "");
+        if (!menuView) nearState();
       }
       if (rise) {
         const k = smooth(0, 1, (t - rise) / 1.1);
@@ -1685,7 +1725,13 @@ export function createFloor(container, hooks) {
     /** The current view: "iso", "intro", "move" (between views) or "walk". */
     view: () => view,
     /** Turns to the menu board and reads it up close, or turns back to walking. */
-    menu: (/** @type {boolean} */ on) => openMenu(on),
+    menu: (/** @type {boolean} */ on) => openMenu(on, "menu"),
+    /** Turns to the location board and reads it up close; menu(false) turns back from either. */
+    map: (/** @type {boolean} */ on) => openMenu(on, "map"),
+    /** Where the café is, drawn on the location board. */
+    setLocation(/** @type {import("./place.js").CafeLocation | null} */ loc) {
+      scenery.setLocation(loc);
+    },
     /** Moves between the menu board's columns on a narrow screen: -1 right, 1 left. */
     menuColumn,
     /**
@@ -1844,10 +1890,8 @@ export function createFloor(container, hooks) {
         it.glowMat.color.set(s.color);
         it.glowMat.opacity = s.off ? 0 : mode === "edit" ? (s.selected ? 0.2 : 0.06) : 0.16 * k;
         it.ringMat.opacity = (s.off ? 0.35 : 0.95) * (k < 1 ? 0.6 : 1);
-        it.mats?.forEach((m) => {
-          m.opacity = s.off ? 0.28 : 1;
-          m.depthWrite = !s.off;
-        });
+        // A table that does not suit the party stays solid: a see-through one read as broken. Its
+        // grey ring and label say it is not for this booking.
         it.label.classList.toggle("warn", Boolean(s.warn));
         it.label.classList.toggle("off", Boolean(s.off));
         it.label.dataset.state = s.off ? "off" : s.color === "#2fb87b" ? "free" : "busy";
@@ -1936,6 +1980,7 @@ export function createFloor(container, hooks) {
     "zoom",
     "turn",
     "setBrand",
+    "setLocation",
   ]) {
     const method = /** @type {any} */ (api)[name];
     /** @type {any} */ (api)[name] = (...args) => {

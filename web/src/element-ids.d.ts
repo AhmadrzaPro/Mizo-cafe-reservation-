@@ -76,6 +76,13 @@ export interface ElementIds {
   "floorIntroSkip": HTMLButtonElement;
   "floorList": HTMLElement;
   "floorListToggle": HTMLButtonElement;
+  "floorMapBar": HTMLElement;
+  "floorMapClose": HTMLButtonElement;
+  "floorMapCoords": HTMLElement;
+  "floorMapGoogle": HTMLAnchorElement;
+  "floorMapOpen": HTMLButtonElement;
+  "floorMapOsm": HTMLAnchorElement;
+  "floorMapPlace": HTMLElement;
   "floorMenuBar": HTMLElement;
   "floorMenuClose": HTMLButtonElement;
   "floorMenuLeft": HTMLButtonElement;
