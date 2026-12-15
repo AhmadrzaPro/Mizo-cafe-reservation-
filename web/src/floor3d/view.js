@@ -11,6 +11,7 @@ import { followGatewayRedirect, payButtonLabel, payingLabel } from "../payment-f
 import { state, store } from "../state.js";
 import { forgetHold, holdTable, releaseHold, startCountdown } from "../table-hold.js";
 import { loadEngine } from "./loader.js";
+import { TEST_LOCATION, detailText, mapLinks } from "./place.js";
 import {
   DECOR,
   TAGS,
@@ -1079,6 +1080,20 @@ function onView(view) {
   if (view === "walk") byId("floorHint").classList.add("gone");
 }
 
+/**
+ * Where the café is, on the location board in the hall and in the bar under it while reading it.
+ * Every café shows the same test location for now.
+ */
+function showLocation() {
+  const loc = { ...TEST_LOCATION, name: store.cafeProfile?.cafe?.name || "" },
+    links = mapLinks(loc);
+  scene?.setLocation(loc);
+  byId("floorMapPlace").textContent = loc.place;
+  byId("floorMapCoords").textContent = detailText(loc);
+  /** @type {HTMLAnchorElement} */ (byId("floorMapGoogle")).href = links.google;
+  /** @type {HTMLAnchorElement} */ (byId("floorMapOsm")).href = links.osm;
+}
+
 async function startScene() {
   if (engineState !== "idle") return;
   engineState = "loading";
@@ -1087,6 +1102,12 @@ async function startScene() {
     scene = createFloor(byId("floorScene"), {
       onView,
       onPick,
+      onMenu: (state, columns, board) => {
+        app().dataset.menu = state;
+        app().dataset.board = board;
+        app().dataset.menuCols = String(columns);
+        if (state === "open") closePanel();
+      },
       onEmpty: () => {
         if (mode === "edit" || panelMode !== "done") {
           closePanel();
@@ -1103,6 +1124,7 @@ async function startScene() {
     scene.setMode(/** @type {"book" | "edit"} */ (mode));
     scene.setLayout(layout);
     scene.setBrand(store.cafeProfile?.cafe?.name || "");
+    showLocation();
     app().dataset.view = scene.view();
     byId("floorScene").dataset.ready = "true";
     rollIntro();
@@ -1167,6 +1189,9 @@ export function wireFloor() {
     if (intro !== "none") skipIntro();
     // Walking in from the street: Escape steps straight in.
     else if (scene?.view() === "move") scene.walk(true);
+    // Reading the menu or the location board: Escape turns back to walking.
+    else if (app().dataset.menu === "open" && !document.querySelector("dialog[open]"))
+      scene?.menu(false);
     else if (
       scene?.view() === "walk" &&
       !panel().classList.contains("open") &&
@@ -1177,6 +1202,12 @@ export function wireFloor() {
   byId("floorIntroSkip").onclick = skipIntro;
   byId("floorWalk").onclick = toggleWalk;
   byId("floorWalkExit").onclick = () => scene?.walk(false);
+  byId("floorMenuOpen").onclick = () => scene?.menu(true);
+  byId("floorMenuClose").onclick = () => scene?.menu(false);
+  byId("floorMenuRight").onclick = () => scene?.menuColumn(-1);
+  byId("floorMenuLeft").onclick = () => scene?.menuColumn(1);
+  byId("floorMapOpen").onclick = () => scene?.map(true);
+  byId("floorMapClose").onclick = () => scene?.menu(false);
   byId("floorDays").onclick = (e) => {
     const b = /** @type {HTMLElement} */ (e.target).closest("[data-d]");
     if (!(b instanceof HTMLElement)) return;

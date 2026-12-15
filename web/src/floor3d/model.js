@@ -318,8 +318,53 @@ export function walkTo(layout, x, z, obstacles = walkObstacles(layout), level = 
 export const UPSTAIRS = { floor: 3.45, height: 3.3, stairR: 1.05 };
 
 /**
+ * The menu board on the left wall: its size and height in metres, and `z`, where along the wall
+ * its middle is. A short hall gets a narrower board.
+ * @param {Room} room @returns {{ z: number, y: number, w: number, h: number }}
+ */
+export function menuBoard(room) {
+  return { z: Math.min(-room.d / 2 + 2.4, 0), y: 1.95, w: Math.min(3.4, room.d - 1.2), h: 1.8 };
+}
+
+/**
+ * The windows along the hall's right wall: where their middles are along it (z) and how wide each
+ * is. One every five metres or so.
+ * @param {Room} room @returns {{ z: number[], w: number }}
+ */
+export function rightWindows(room) {
+  const n = Math.max(1, Math.floor(room.d / 5));
+  return { z: Array.from({ length: n }, (_, i) => -room.d / 2 + (i + 0.5) * (room.d / n)), w: 2.4 };
+}
+
+/**
+ * The café's location board, a map on the right wall between two of its windows: in the widest
+ * stretch of wall, the middle one when two are as wide. Null when no stretch is wide enough.
+ * @param {Room} room @returns {{ z: number, y: number, w: number, h: number } | null}
+ */
+export function mapBoard(room) {
+  const win = rightWindows(room),
+    edges = [-room.d / 2 + 0.3];
+  for (const z of win.z) edges.push(z - win.w / 2 - 0.1, z + win.w / 2 + 0.1);
+  edges.push(room.d / 2 - 0.3);
+  /** @type {{ len: number, mid: number } | null} */
+  let best = null;
+  for (let i = 0; i < edges.length; i += 2) {
+    const len = edges[i + 1] - edges[i],
+      mid = (edges[i] + edges[i + 1]) / 2;
+    if (
+      !best ||
+      len > best.len + 0.01 ||
+      (len > best.len - 0.01 && Math.abs(mid) < Math.abs(best.mid))
+    )
+      best = { len, mid };
+  }
+  const w = Math.min(2.4, (best?.len ?? 0) - 0.4);
+  return best && w >= 0.9 ? { z: best.mid, y: 1.9, w, h: w / 1.6 } : null;
+}
+
+/**
  * Where the spiral stair stands: a corner, or else a spot along a wall, clear of every table, the
- * bar, a VIP area and the menu board, with room to step on from the hall. `a` is the way out of
+ * bar, a VIP area and the menu and location boards, with room to step on from the hall. `a` is the way out of
  * the stair, into the room, as an angle in the x-z plane (x = cos a, z = sin a); the stair is
  * entered and left from that side, downstairs and up. Null in a hall too small for one.
  * @param {FloorLayout} layout @returns {{ x: number, z: number, a: number } | null}
@@ -331,7 +376,8 @@ export function stairSpot(layout) {
   if (w < 7 || d < 6) return null;
   const obs = groundObstacles(layout),
     vips = layout.items.filter((it) => it.type === "vip"),
-    menuZ = Math.min(-d / 2 + 2.4, 0);
+    menu = menuBoard(layout.room),
+    map = mapBoard(layout.room);
   /** @type {[number, number][]} */
   const spots = [
     [-w / 2 + m, -d / 2 + m],
@@ -344,7 +390,10 @@ export function stairSpot(layout) {
     const a = Math.atan2(-z, -x),
       ex = x + Math.cos(a) * (R + 0.75),
       ez = z + Math.sin(a) * (R + 0.75);
-    if (x < -w / 2 + m + 0.01 && Math.abs(z - menuZ) < 1.2 + R) continue;
+    // Clear of the menu board, and of the space in front of it where one stands to read it.
+    if (x - R < -w / 2 + 2.6 && Math.abs(z - menu.z) < menu.w / 2 + 0.1 + R) continue;
+    // And of the location board's, on the right wall.
+    if (map && x + R > w / 2 - 2.6 && Math.abs(z - map.z) < map.w / 2 + 0.1 + R) continue;
     if (obs.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + R + 0.15)) continue;
     if (obs.some((o) => Math.hypot(ex - o.x, ez - o.z) < o.r + WALKER_R + 0.1)) continue;
     if (

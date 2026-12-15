@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { fit } from "./surfaces.js";
 import { FONT, canvasTexture, glowTexture, whenFont } from "./paint.js";
-import { DOOR_HALF, stairSpot } from "./model.js";
+import { DOOR_HALF, mapBoard, menuBoard, rightWindows, stairSpot } from "./model.js";
+import { drawLocation } from "./location.js";
 import { peopleMaterial } from "./people.js";
 import { wallBlockers, wallDressing, windowLettering } from "./interior.js";
 import { streetLife, terraceDressing } from "./street.js";
@@ -116,34 +117,196 @@ function drawSign(g, w, h, name) {
   }
 }
 
-/** @param {CanvasRenderingContext2D} g */
-function drawMenu(g, w, h) {
-  g.fillStyle = "#22302a";
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = "rgba(255,255,255,0.04)";
-  for (let i = 0; i < 140; i++) g.fillRect(Math.random() * w, Math.random() * h, 40, 2);
-  g.textAlign = "center";
-  g.direction = "rtl";
-  g.fillStyle = "#f4ead8";
-  g.font = `800 64px ${FONT}`;
-  g.fillText("منوی امروز", w / 2, 92);
-  g.strokeStyle = "#e7b97a";
-  g.lineWidth = 3;
+/** The drinks on the menu board, by column from the right: Persian name, then English. */
+export const MENU = [
+  {
+    title: "قهوه",
+    icon: "cup",
+    items: [
+      ["اسپرسو", "Espresso"],
+      ["دوپیو", "Doppio"],
+      ["ریسترتو", "Ristretto"],
+      ["آمریکانو", "Americano"],
+      ["کاپوچینو", "Cappuccino"],
+      ["لاته", "Latte"],
+      ["فلت وایت", "Flat White"],
+      ["کورتادو", "Cortado"],
+      ["ماکیاتو", "Macchiato"],
+      ["موکا", "Mocha"],
+      ["قهوه‌ی ترک", "Turkish Coffee"],
+      ["قهوه‌ی دمی V60", "Pour Over"],
+    ],
+  },
+  {
+    title: "نوشیدنی‌های گرم",
+    icon: "mug",
+    items: [
+      ["هات چاکلت", "Hot Chocolate"],
+      ["وایت چاکلت", "White Chocolate"],
+      ["ماچا لاته", "Matcha Latte"],
+      ["چای لاته", "Chai Latte"],
+      ["چای ماسالا", "Masala Chai"],
+      ["چای سیاه", "Black Tea"],
+      ["چای سبز", "Green Tea"],
+      ["دمنوش به‌لیمو", "Lemon Verbena"],
+      ["دمنوش گل‌گاوزبان", "Borage Tea"],
+      ["شیر عسل دارچین", "Honey Cinnamon Milk"],
+      ["سیب و دارچین", "Hot Apple Cider"],
+      ["زنجبیل و عسل", "Ginger & Honey"],
+    ],
+  },
+  {
+    title: "نوشیدنی‌های سرد",
+    icon: "glass",
+    items: [
+      ["آیس آمریکانو", "Iced Americano"],
+      ["آیس لاته", "Iced Latte"],
+      ["آیس موکا", "Iced Mocha"],
+      ["کلد برو", "Cold Brew"],
+      ["فراپه", "Frappé"],
+      ["آفوگاتو", "Affogato"],
+      ["آیس ماچا", "Iced Matcha"],
+      ["آیس تی هلو", "Peach Iced Tea"],
+      ["لیموناد", "Lemonade"],
+      ["موهیتو", "Mojito"],
+      ["اسموتی توت‌فرنگی", "Strawberry Smoothie"],
+      ["میلک‌شیک شکلات", "Chocolate Shake"],
+    ],
+  },
+];
+
+/** A chalk drawing of a cup, a mug with steam or an iced glass, about 60 units high. */
+function chalkIcon(g, kind, x, y) {
+  g.save();
+  g.translate(x, y);
+  g.lineWidth = 4;
+  g.lineCap = g.lineJoin = "round";
   g.beginPath();
-  g.moveTo(w / 2 - 150, 118);
-  g.lineTo(w / 2 + 150, 118);
+  if (kind === "glass") {
+    g.moveTo(-20, -30);
+    g.lineTo(-15, 30);
+    g.lineTo(15, 30);
+    g.lineTo(20, -30);
+    g.moveTo(-9, -12);
+    g.rect(-9, -12, 10, 10);
+    g.rect(3, 2, 10, 10);
+    g.moveTo(8, -30);
+    g.lineTo(16, -46);
+  } else {
+    const wide = kind === "cup";
+    g.moveTo(-22, -12);
+    g.lineTo(-18, wide ? 18 : 26);
+    g.quadraticCurveTo(0, wide ? 28 : 32, 18, wide ? 18 : 26);
+    g.lineTo(22, -12);
+    g.closePath();
+    g.moveTo(22, -4);
+    g.arc(26, 2, 8, -Math.PI / 2, Math.PI / 2);
+    if (wide) {
+      g.moveTo(-34, 28);
+      g.quadraticCurveTo(0, 40, 34, 28);
+    }
+    for (const dx of [-8, 6]) {
+      g.moveTo(dx, -20);
+      g.bezierCurveTo(dx + 8, -28, dx - 8, -36, dx, -46);
+    }
+  }
   g.stroke();
-  g.font = `500 40px ${FONT}`;
-  const items = ["اسپرسو", "لاته", "کاپوچینو", "موکا", "دمنوش", "کیک روز"];
-  items.forEach((it, i) => {
-    const col = i % 2,
-      row = Math.floor(i / 2);
-    g.fillStyle = i % 3 === 0 ? "#f6c98b" : "#f4ead8";
-    g.fillText(it, col ? w * 0.3 : w * 0.7, 200 + row * 72);
+  g.restore();
+}
+
+/**
+ * The menu board: a chalkboard of coffees, hot drinks and cold drinks in three columns, drawn on
+ * 2048 by 1084 units and scaled to the canvas.
+ * @param {CanvasRenderingContext2D} g
+ */
+function drawMenu(g, w, h) {
+  const W = 2048,
+    H = 1084;
+  g.save();
+  g.scale(w / W, h / H);
+  g.fillStyle = "#1e2723";
+  g.fillRect(0, 0, W, H);
+  // Smudges of old chalk.
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.012 + (i % 7) * 0.004})`;
+    const x = (i * 7919) % W,
+      y = (i * 104729) % H;
+    g.fillRect(x, y, 60 + (i % 5) * 30, 3);
+  }
+  const chalk = "#f3ece0",
+    gold = "#f0c27c",
+    soft = "rgba(222, 232, 224, 0.62)";
+  g.strokeStyle = "rgba(243, 236, 224, 0.35)";
+  g.lineWidth = 3;
+  g.strokeRect(28, 28, W - 56, H - 56);
+  g.textBaseline = "alphabetic";
+  g.direction = "rtl";
+  g.textAlign = "center";
+  g.fillStyle = chalk;
+  g.font = `800 88px ${FONT}`;
+  g.fillText("منوی کافه", W / 2, 122);
+  g.fillStyle = soft;
+  g.font = `500 32px ${FONT}`;
+  g.fillText("قهوه‌ی تخصصی · نوشیدنی‌های گرم و سرد", W / 2, 172);
+  g.strokeStyle = gold;
+  g.lineWidth = 3;
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(W / 2 + side * 250, 92);
+    g.lineTo(W / 2 + side * 520, 92);
+    g.stroke();
+  }
+  const pad = 70,
+    colW = (W - pad * 2) / 3,
+    top = 250,
+    row = 62;
+  MENU.forEach((col, c) => {
+    const right = W - pad - c * colW - 24,
+      left = right - colW + 48,
+      mid = (left + right) / 2;
+    if (c) {
+      g.strokeStyle = "rgba(243, 236, 224, 0.22)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(right + 24, top - 30);
+      g.lineTo(right + 24, H - 70);
+      g.stroke();
+    }
+    g.fillStyle = gold;
+    g.direction = "rtl";
+    g.textAlign = "center";
+    g.font = `800 50px ${FONT}`;
+    const titleW = g.measureText(col.title).width;
+    g.fillText(col.title, mid - 30, top);
+    g.strokeStyle = gold;
+    chalkIcon(g, col.icon, mid - 30 + titleW / 2 + 52, top - 20);
+    g.setLineDash([10, 10]);
+    g.strokeStyle = "rgba(240, 194, 124, 0.5)";
+    g.beginPath();
+    g.moveTo(left, top + 30);
+    g.lineTo(right, top + 30);
+    g.stroke();
+    g.setLineDash([]);
+    col.items.forEach(([fa, en], i) => {
+      const y = top + 100 + i * row;
+      g.direction = "rtl";
+      g.textAlign = "right";
+      g.fillStyle = chalk;
+      g.font = `600 40px ${FONT}`;
+      g.fillText(fa, right, y);
+      const faW = g.measureText(fa).width;
+      g.direction = "ltr";
+      g.textAlign = "left";
+      g.fillStyle = soft;
+      g.font = `400 26px ${FONT}`;
+      g.fillText(en, left, y);
+      const enW = g.measureText(en).width;
+      // A dotted leader between the two names.
+      g.fillStyle = "rgba(243, 236, 224, 0.28)";
+      for (let x = left + enW + 18; x < right - faW - 14; x += 14) g.fillRect(x, y - 8, 4, 4);
+    });
   });
-  g.fillStyle = "#e7b97a";
-  g.font = `400 30px ${FONT}`;
-  g.fillText("☕ ☕ ☕", w / 2, h - 40);
+  g.restore();
 }
 
 /** Lit and dark windows of the buildings next door. @param {CanvasRenderingContext2D} g */
@@ -474,9 +637,7 @@ export function createScenery(scene, M, S, { rich }) {
     // The hall's right wall: missing in the dollhouse, there when walking.
     const rightM = S("plaster", "#efe6dc");
     box(cutaway, 0.3, 3.2, d + 0.6, w / 2 + 0.2, 1.7, 0, rightM);
-    const nWin = Math.max(1, Math.floor(d / 5));
-    for (let i = 0; i < nWin; i++) {
-      const z = -d / 2 + (i + 0.5) * (d / nWin);
+    for (const z of rightWindows(room).z) {
       box(cutaway, 0.05, 1.6, 2.4, w / 2 + 0.03, 1.9, z, windowM, false);
       box(cutaway, 0.2, 0.12, 2.6, w / 2 - 0.02, 1.05, z, S("wood", "#8a5a36"));
     }
@@ -511,6 +672,18 @@ export function createScenery(scene, M, S, { rich }) {
   let windowsGlass = [];
   /** The pink neon on the back wall, brighter at dusk. @type {THREE.MeshStandardMaterial | null} */
   let insideNeon = null;
+  /**
+   * A board's face, and where it hangs.
+   * @typedef {{ face: THREE.Mesh, x: number, y: number, z: number, w: number, h: number }} BoardAt
+   */
+  /** The menu board. @type {BoardAt | null} */
+  let menuAt = null;
+  /** The location board. @type {BoardAt | null} */
+  let mapAt = null;
+  /** Where the café is, for the location board. @type {import("./place.js").CafeLocation | null} */
+  let place = null;
+  /** @type {(() => void) | null} */
+  let redrawMap = null;
   /** The terrace heaters' glow. @type {THREE.MeshStandardMaterial | null} */
   let heat = null;
   /** The upper storey's lit windows, brighter at dusk. @type {THREE.MeshStandardMaterial[]} */
@@ -674,33 +847,75 @@ export function createScenery(scene, M, S, { rich }) {
         new THREE.Vector3(-w / 2 - 0.02, top, Math.min(d / 2, z + seg)),
         0.32,
       );
-    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.04, 8, 6), fairyM, pts.length),
+    // None hang in front of the menu board.
+    const spot = menuBoard(room),
+      lit = pts.filter(
+        (p) =>
+          p.x > -w / 2 + 0.01 ||
+          Math.abs(p.z - spot.z) > spot.w / 2 + 0.15 ||
+          p.y > spot.y + spot.h / 2 + 0.16,
+      );
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.04, 8, 6), fairyM, lit.length),
       m = new THREE.Matrix4();
-    pts.forEach((p, i) => bulbs.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+    lit.forEach((p, i) => bulbs.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
     root.add(bulbs);
-    // The menu, a chalkboard on the left wall.
-    const menu = canvasTexture(640, 420, drawMenu);
+    // The menu, a chalkboard on the left wall: sharp enough to read up close where there is a GPU.
+    const menu = rich ? canvasTexture(2048, 1084, drawMenu) : canvasTexture(1024, 542, drawMenu);
     whenFont(menu.redraw);
     const board = new THREE.Group();
-    board.position.set(-w / 2 - 0.04, 2.05, Math.min(-d / 2 + 2.4, 0));
+    board.position.set(-w / 2 - 0.04, spot.y, spot.z);
     board.rotation.y = Math.PI / 2;
-    box(board, 2.3, 1.55, 0.06, 0, 0, 0, S("wood", "#5a3a24"));
+    box(board, spot.w + 0.16, spot.h + 0.16, 0.06, 0, 0, 0, S("wood", "#5a3a24"));
     const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.14, 1.4),
+      new THREE.PlaneGeometry(spot.w, spot.h),
       M("#ffffff", { map: menu.texture }),
     );
     face.position.z = 0.035;
     board.add(face);
     root.add(board);
+    menuAt = { face, x: -w / 2 - 0.005, ...spot };
     // Paintings, a neon and a shelf on the walls.
     const dressing = wallDressing(room, {
       M,
       seed: Math.round(w * 7 + d * 13),
-      menuZ: board.position.z,
+      menu: spot,
       blocked: wallBlockers(layout),
     });
     root.add(dressing.group);
     insideNeon = dressing.neon;
+    // The location board, between two windows on the right wall: it sinks with that wall.
+    const at = mapBoard(room);
+    mapAt = null;
+    redrawMap = null;
+    if (at) {
+      const map = canvasTexture(rich ? 2048 : 1024, rich ? 1280 : 640, (g, cw, ch) =>
+        drawLocation(g, cw, ch, place),
+      );
+      redrawMap = map.redraw;
+      whenFont(map.redraw);
+      const frame = new THREE.Group();
+      frame.position.set(w / 2 + 0.02, at.y, at.z);
+      frame.rotation.y = -Math.PI / 2;
+      box(frame, at.w + 0.14, at.h + 0.14, 0.06, 0, 0, 0, S("wood", "#3b2618"));
+      const mapFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(at.w, at.h),
+        // Lit a little from within, like a print under its lamp: the hall's warm light alone
+        // tints the map orange.
+        M("#ffffff", {
+          map: map.texture,
+          emissiveMap: map.texture,
+          emissive: "#ffffff",
+          emissiveIntensity: 0.35,
+          roughness: 0.7,
+        }),
+      );
+      mapFace.position.z = 0.035;
+      frame.add(mapFace);
+      // A small brass lamp over it.
+      box(frame, 0.5, 0.05, 0.05, 0, at.h / 2 + 0.16, 0.12, brassM);
+      cutaway.add(frame);
+      mapAt = { face: mapFace, x: w / 2 + 0.005, ...at };
+    }
   }
 
   const api = {
@@ -811,6 +1026,15 @@ export function createScenery(scene, M, S, { rich }) {
       const a = open * 1.75;
       if (leaves[0]) leaves[0].rotation.y = a;
       if (leaves[1]) leaves[1].rotation.y = -a;
+    },
+    /** The menu board on the left wall: its face, to tap, and its middle, size and wall (x). */
+    menuBoard: () => menuAt,
+    /** The location board on the right wall, like menuBoard(); null in a hall too short for one. */
+    mapBoard: () => mapAt,
+    /** Where the café is: drawn on the location board. */
+    setLocation(/** @type {import("./place.js").CafeLocation | null} */ loc) {
+      place = loc;
+      redrawMap?.();
     },
     /** The café's name on the neon sign. */
     setBrand(/** @type {string} */ name) {

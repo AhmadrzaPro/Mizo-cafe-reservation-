@@ -9,6 +9,9 @@ import {
   clampPos,
   exportLayout,
   fits,
+  mapBoard,
+  menuBoard,
+  rightWindows,
   nextName,
   overlaps,
   stairSpot,
@@ -22,6 +25,7 @@ import {
 } from "../web/src/floor3d/model.js";
 import { normalizeLayout, starterLayout, TABLE_TYPES } from "../worker/src/map.js";
 import { TYPES } from "../web/src/floor3d/model.js";
+import { TEST_LOCATION, detailText, mapLinks } from "../web/src/floor3d/place.js";
 import { assets, page } from "../dist/server/site-content.js";
 
 const room = { w: 24, d: 16, terrace: 6 };
@@ -177,6 +181,64 @@ test("the spiral stair finds a free corner of the hall, with room to step on", (
   for (let x = -11; x <= 11; x += 2.2)
     for (let z = -7; z <= 5; z += 2.2) full.push(table(`${x},${z}`, "round2", x, z));
   assert.equal(stairSpot({ room, items: full }), null);
+});
+
+test("the menu board hangs on the left wall, and the stair leaves room to stand and read it", () => {
+  for (const d of [6, 11, 30]) {
+    const b = menuBoard({ w: 16, d, terrace: 0 });
+    assert.ok(
+      b.z - b.w / 2 >= -d / 2 + 0.5 && b.z + b.w / 2 <= d / 2 - 0.5,
+      `inside a ${d} m hall`,
+    );
+    assert.ok(b.y - b.h / 2 > 0.9 && b.y + b.h / 2 < 3, "above the tables, below the ceiling");
+  }
+  // With the hall otherwise empty, the stair would like the corner by the board: it goes elsewhere.
+  const layout = { room: { w: 16, d: 11, terrace: 0 }, items: [] },
+    b = menuBoard(layout.room),
+    st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+    R = UPSTAIRS.stairR;
+  assert.ok(
+    st.x - R >= -8 + 2.6 || Math.abs(st.z - b.z) >= b.w / 2 + R,
+    "clear of the board and the space in front of it",
+  );
+});
+
+test("the location board hangs between the right wall's windows, and the stair leaves it room", () => {
+  for (const d of [6, 8, 10, 11, 16, 20, 30]) {
+    const room = { w: 16, d, terrace: 0 },
+      b = mapBoard(room),
+      win = rightWindows(room);
+    assert.ok(b, `a board in a ${d} m hall`);
+    assert.ok(
+      b.z - b.w / 2 >= -d / 2 + 0.2 && b.z + b.w / 2 <= d / 2 - 0.2,
+      `inside a ${d} m hall`,
+    );
+    for (const z of win.z)
+      assert.ok(Math.abs(b.z - z) >= b.w / 2 + win.w / 2, `clear of the window at ${z}`);
+    assert.ok(b.y - b.h / 2 > 0.9 && b.y + b.h / 2 < 3, "above the tables, below the ceiling");
+  }
+  assert.equal(mapBoard({ w: 16, d: 4, terrace: 0 }), null, "no room in a tiny hall");
+  for (const items of [[], [table("a", "round4", -6, -3.5)]]) {
+    const layout = { room: { w: 16, d: 11, terrace: 0 }, items },
+      b = /** @type {NonNullable<ReturnType<typeof mapBoard>>} */ (mapBoard(layout.room)),
+      st = /** @type {NonNullable<ReturnType<typeof stairSpot>>} */ (stairSpot(layout)),
+      R = UPSTAIRS.stairR;
+    assert.ok(
+      st.x + R <= 8 - 2.6 || Math.abs(st.z - b.z) >= b.w / 2 + R,
+      "clear of the board and the space in front of it",
+    );
+  }
+});
+
+test("the test location reads Daneshjoo Boulevard, Gonbad-e Kavus, and map links search for it", () => {
+  assert.equal(TEST_LOCATION.address, "گنبد کاووس، بلوار دانشجو");
+  assert.equal(detailText(TEST_LOCATION), "گنبد کاووس، بلوار دانشجو", "no town-only coordinates");
+  const links = mapLinks(TEST_LOCATION);
+  assert.ok(links.google.endsWith(encodeURIComponent("گنبد کاووس، بلوار دانشجو")));
+  assert.ok(links.osm.includes("search?query="));
+  const exact = { lat: 37.25, lng: 55.17, place: "گنبد کاووس" };
+  assert.match(mapLinks(exact).google, /query=37\.25,55\.17$/);
+  assert.match(detailText(exact), /۳۷٫۲۵/);
 });
 
 test("upstairs, everything stands clear of the stairwell, its landing and each other", () => {
