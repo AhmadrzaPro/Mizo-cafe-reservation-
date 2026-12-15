@@ -102,6 +102,35 @@ export const place = (x, y, z, ry = 0, rx = 0, sx = 1, sy = 1, sz = 1) =>
     V(sx, sy, sz),
   );
 
+/** A shape turned about the y axis from [radius, height] points, bottom up. */
+const lathe = (/** @type {[number, number][]} */ pts) =>
+  new THREE.LatheGeometry(
+    pts.map(([x, y]) => new THREE.Vector2(x, y)),
+    18,
+  );
+/**
+ * A sphere open at the face, for a headscarf or hair round it: `gap` is the face's width in
+ * radians, and the opening runs from the brow down.
+ * @param {number} radius @param {number} [gap]
+ */
+function framing(radius, gap = 1.5) {
+  const front = Math.PI / 2,
+    sides = new THREE.SphereGeometry(
+      radius,
+      16,
+      12,
+      front + gap / 2,
+      Math.PI * 2 - gap,
+      Math.PI * 0.3,
+      Math.PI * 0.62,
+    ),
+    crown = new THREE.SphereGeometry(radius, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.3);
+  const g = mergeGeometries([sides.toNonIndexed(), crown.toNonIndexed()]);
+  sides.dispose();
+  crown.dispose();
+  return g;
+}
+
 /**
  * Head, and hair or a headscarf: shared by every pose. A woman has a headscarf or long hair; a man
  * short hair, and sometimes a beard; without a gender, any of them.
@@ -117,37 +146,35 @@ function head(k, r, y, z, gender) {
   if (gender === "male" && r() < 0.45) {
     // A short beard round the jaw.
     k.add(
-      new THREE.SphereGeometry(0.098, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.4),
+      new THREE.SphereGeometry(0.104, 14, 6, 0, Math.PI, Math.PI * 0.56, Math.PI * 0.3),
       pick(r, HAIR),
-      place(0, y - 0.005, z + 0.018, 0, 0, 0.95, 1.05, 1),
+      place(0, y - 0.004, z + 0.012, 0, 0, 0.94, 1.05, 1),
     );
   }
   if (style < 0.32) {
-    // A headscarf covering the hair, falling to the shoulders.
+    // A headscarf framing the face and draped over the neck and shoulders.
     const scarf = pick(r, SCARF);
+    k.add(framing(0.124), scarf, place(0, y + 0.012, z - 0.004, 0, 0, 0.96, 1.06, 1));
     k.add(
-      new THREE.SphereGeometry(0.122, 12, 10),
+      lathe([
+        [0.15, y - 0.275],
+        [0.205, y - 0.265],
+        [0.17, y - 0.23],
+        [0.12, y - 0.18],
+        [0.106, y - 0.13],
+        [0.11, y - 0.07],
+      ]),
       scarf,
-      place(0, y + 0.02, z - 0.02, 0, 0, 0.98, 1.05, 1.02),
-    );
-    k.add(new THREE.CylinderGeometry(0.09, 0.17, 0.2, 12), scarf, place(0, y - 0.15, z - 0.02));
-    k.add(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      scarf,
-      place(0, y - 0.02, z - 0.06, 0, 0, 1, 1.1, 0.9),
+      place(0, 0, z - 0.01, 0, 0, 1, 1, 0.86),
     );
   } else if (style < 0.55) {
-    // Long hair down the back.
+    // Long hair: framing the face, over the crown, and falling down the back.
     const hair = pick(r, HAIR);
+    k.add(framing(0.114, 1.25), hair, place(0, y + 0.01, z - 0.006, 0, 0, 0.98, 1.04, 1));
     k.add(
-      new THREE.SphereGeometry(0.115, 12, 10),
+      new THREE.CapsuleGeometry(0.1, 0.22, 4, 10),
       hair,
-      place(0, y + 0.03, z - 0.02, 0, 0, 1, 1, 1),
-    );
-    k.add(
-      new THREE.CapsuleGeometry(0.09, 0.18, 3, 8),
-      hair,
-      place(0, y - 0.1, z - 0.07, 0, 0, 1.1, 1, 0.6),
+      place(0, y - 0.16, z - 0.07, 0, 0.12, 1.15, 1, 0.5),
     );
   } else {
     // Short hair: a cap over the back of the head.
@@ -263,27 +290,54 @@ export function standing(r, o = {}) {
  */
 export function walker(r, mat, o = {}) {
   const body = new Kit(),
+    female = o.gender === "female",
     top = pick(r, TOP),
     legs = pick(r, LEGS),
+    bag = pick(r, ["#3a2a20", "#2b2f3a", "#6b4a2b", "#8a5a3c"]),
+    shoulderX = female ? 0.18 : 0.21,
+    hipX = female ? 0.085 : 0.1,
     g = new THREE.Group();
-  if (o.gender === "female")
+  if (female) {
+    // A manteau fitted at the waist and flaring a little to the knee, tied with a belt.
     body.add(
-      new THREE.CylinderGeometry(0.2, 0.25, 0.62, 14),
+      lathe([
+        [0.2, 0.6],
+        [0.192, 0.7],
+        [0.172, 0.92],
+        [0.168, 1.02],
+        [0.142, 1.18],
+        [0.15, 1.3],
+        [0.168, 1.42],
+        [0.15, 1.5],
+        [0.075, 1.56],
+      ]),
       top,
-      place(0, 0.92, 0, 0, 0, 1, 1, 0.8),
+      place(0, 0, 0, 0, 0, 1, 1, 0.76),
     );
-  body.add(
-    new THREE.CapsuleGeometry(0.14, 0.1, 3, 10),
-    legs,
-    place(0, 0.94, 0, 0, Math.PI / 2, 1.4, 1, 0.9),
-  );
-  body.add(new THREE.CapsuleGeometry(0.16, 0.3, 4, 12), top, place(0, 1.26, 0, 0, 0, 1.2, 1, 0.78));
-  if (r() < 0.4)
     body.add(
-      new THREE.BoxGeometry(0.28, 0.34, 0.12),
-      pick(r, ["#3a2a20", "#2b2f3a", "#6b4a2b"]),
-      place(0, 1.28, -0.2),
+      new THREE.TorusGeometry(0.142, 0.014, 6, 20),
+      new THREE.Color(top).multiplyScalar(0.62),
+      place(0, 1.18, 0, 0, Math.PI / 2, 1, 1, 0.76),
     );
+    // A bag on one shoulder, its strap across the body.
+    if (r() < 0.6) {
+      body.add(new THREE.BoxGeometry(0.07, 0.17, 0.2), bag, place(-0.2, 1.0, 0));
+      body.limb(V(0.12, 1.47, 0.11), V(-0.19, 1.07, 0.1), 0.012, bag);
+      body.limb(V(0.12, 1.47, -0.11), V(-0.19, 1.07, -0.1), 0.012, bag);
+    }
+  } else {
+    body.add(
+      new THREE.CapsuleGeometry(0.14, 0.1, 3, 10),
+      legs,
+      place(0, 0.94, 0, 0, Math.PI / 2, 1.4, 1, 0.9),
+    );
+    body.add(
+      new THREE.CapsuleGeometry(0.16, 0.3, 4, 12),
+      top,
+      place(0, 1.26, 0, 0, 0, 1.2, 1, 0.78),
+    );
+    if (r() < 0.4) body.add(new THREE.BoxGeometry(0.28, 0.34, 0.12), bag, place(0, 1.28, -0.2));
+  }
   head(body, r, 1.73, 0, o.gender);
   g.add(new THREE.Mesh(body.geometry(), mat));
   const hand = pick(r, SKIN);
@@ -292,19 +346,23 @@ export function walker(r, mat, o = {}) {
     armPivots = [];
   for (const s of [-1, 1]) {
     const leg = new Kit();
-    leg.limb(V(0, 0, 0), V(0, -0.42, 0.01), 0.08, legs);
-    leg.limb(V(0, -0.42, 0.01), V(0, -0.83, 0), 0.062, legs);
-    leg.add(new THREE.BoxGeometry(0.1, 0.07, 0.24), "#1c1a18", place(0, -0.885, 0.05));
+    leg.limb(V(0, 0, 0), V(0, -0.42, 0.01), female ? 0.066 : 0.08, legs);
+    leg.limb(V(0, -0.42, 0.01), V(0, -0.83, 0), female ? 0.052 : 0.062, legs);
+    leg.add(
+      new THREE.BoxGeometry(female ? 0.085 : 0.1, 0.07, female ? 0.21 : 0.24),
+      "#1c1a18",
+      place(0, -0.885, 0.05),
+    );
     const lp = new THREE.Mesh(leg.geometry(), mat);
-    lp.position.set(s * 0.1, 0.92, 0);
+    lp.position.set(s * hipX, 0.92, 0);
     g.add(lp);
     legPivots.push(lp);
     const arm = new Kit();
-    arm.limb(V(0, 0, 0), V(0, -0.29, 0), 0.055, top);
-    arm.limb(V(0, -0.29, 0), V(0, -0.56, 0.04), 0.045, top);
-    arm.add(new THREE.SphereGeometry(0.042, 8, 6), hand, place(0, -0.6, 0.04));
+    arm.limb(V(0, 0, 0), V(0, -0.29, 0), female ? 0.05 : 0.055, top);
+    arm.limb(V(0, -0.29, 0), V(0, -0.56, 0.04), female ? 0.042 : 0.045, top);
+    arm.add(new THREE.SphereGeometry(female ? 0.038 : 0.042, 8, 6), hand, place(0, -0.6, 0.04));
     const ap = new THREE.Mesh(arm.geometry(), mat);
-    ap.position.set(s * 0.21, 1.46, 0);
+    ap.position.set(s * shoulderX, 1.46, 0);
     g.add(ap);
     armPivots.push(ap);
   }
