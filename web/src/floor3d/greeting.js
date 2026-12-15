@@ -2,22 +2,24 @@
 import { FONT } from "./paint.js";
 
 /**
- * The greeting's two lines: "سلام سارا!" (or a plain hello without a name), and a welcome to the
- * café. @param {string} name @param {string} cafe
+ * The greeting's two lines: "سلام سارا خانم!" or "سلام علی آقا!" (just the name if the visitor did
+ * not say which, or a plain hello without a name), and a welcome to the café.
+ * @param {string} name @param {string} cafe @param {"male" | "female"} [gender]
  */
-export function greetingLines(name, cafe) {
-  return [name ? `سلام ${name}!` : "سلام!", `به ${cafe || "کافه"} خوش آمدید`];
+export function greetingLines(name, cafe, gender) {
+  const title = gender === "female" ? " خانم" : gender === "male" ? " آقا" : "";
+  return [name ? `سلام ${name}${title}!` : "سلام!", `به ${cafe || "کافه"} خوش آمدید`];
 }
 
 /**
  * A speech bubble, its tail pointing down at the host, on 1024 by 300 units scaled to the canvas.
  * @param {CanvasRenderingContext2D} g @param {number} w @param {number} h
- * @param {string} name @param {string} cafe
+ * @param {string} name @param {string} cafe @param {"male" | "female"} [gender]
  */
-export function drawGreeting(g, w, h, name, cafe) {
+export function drawGreeting(g, w, h, name, cafe, gender) {
   const W = 1024,
     H = 300,
-    [hello, welcome] = greetingLines(name, cafe);
+    [hello, welcome] = greetingLines(name, cafe, gender);
   g.save();
   g.scale(w / W, h / H);
   g.clearRect(0, 0, W, H);
