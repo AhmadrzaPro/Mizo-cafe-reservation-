@@ -38,6 +38,12 @@ export const limits = {
     windowMs: HOUR,
     offsetMs: 0,
   },
+  visitorsPerIp: {
+    env: "RATE_LIMIT_VISITORS_PER_IP_HOUR",
+    fallback: 60,
+    windowMs: HOUR,
+    offsetMs: 0,
+  },
   smsPerCafe: {
     env: "SMS_DAILY_CAP_PER_CAFE",
     fallback: 300,

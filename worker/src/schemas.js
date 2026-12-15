@@ -46,6 +46,7 @@ export const schemas = {
     tableId: text(160),
   }),
   holdRelease: z.looseObject({ token: text(80) }),
+  visitor: z.looseObject({ name: text(200), gender: text(10), token: text(80) }),
   trackingAction: z.looseObject({ mobile }),
   cardTransfer: z.looseObject({
     reference: z.optional(z.union([z.string().check(z.maxLength(60)), z.number()])),

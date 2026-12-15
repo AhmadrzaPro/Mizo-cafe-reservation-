@@ -102,12 +102,26 @@ export const place = (x, y, z, ry = 0, rx = 0, sx = 1, sy = 1, sz = 1) =>
     V(sx, sy, sz),
   );
 
-/** Head, and hair or a headscarf: shared by every pose. @param {Kit} k @param {() => number} r */
-function head(k, r, y, z) {
+/**
+ * Head, and hair or a headscarf: shared by every pose. A woman has a headscarf or long hair; a man
+ * short hair, and sometimes a beard; without a gender, any of them.
+ * @param {Kit} k @param {() => number} r @param {number} y @param {number} z
+ * @param {"male" | "female"} [gender]
+ */
+function head(k, r, y, z, gender) {
   const skin = pick(r, SKIN);
   k.add(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 8), skin, place(0, y - 0.13, z));
   k.add(new THREE.SphereGeometry(0.105, 12, 10), skin, place(0, y, z + 0.01, 0, 0, 0.92, 1.05, 1));
-  const style = r();
+  const roll = r(),
+    style = gender === "female" ? roll * 0.55 : gender === "male" ? 0.55 + roll * 0.45 : roll;
+  if (gender === "male" && r() < 0.45) {
+    // A short beard round the jaw.
+    k.add(
+      new THREE.SphereGeometry(0.098, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.4),
+      pick(r, HAIR),
+      place(0, y - 0.005, z + 0.018, 0, 0, 0.95, 1.05, 1),
+    );
+  }
   if (style < 0.32) {
     // A headscarf covering the hair, falling to the shoulders.
     const scarf = pick(r, SCARF);
@@ -243,14 +257,21 @@ export function standing(r, o = {}) {
 }
 
 /**
- * A passer-by facing +z, built to walk: a body, and each leg and arm on its own pivot.
- * @param {() => number} r @param {THREE.Material} mat
+ * A passer-by facing +z, built to walk: a body, and each leg and arm on its own pivot. A woman
+ * wears a long manteau over her trousers.
+ * @param {() => number} r @param {THREE.Material} mat @param {{ gender?: "male" | "female" }} [o]
  */
-export function walker(r, mat) {
+export function walker(r, mat, o = {}) {
   const body = new Kit(),
     top = pick(r, TOP),
     legs = pick(r, LEGS),
     g = new THREE.Group();
+  if (o.gender === "female")
+    body.add(
+      new THREE.CylinderGeometry(0.2, 0.25, 0.62, 14),
+      top,
+      place(0, 0.92, 0, 0, 0, 1, 1, 0.8),
+    );
   body.add(
     new THREE.CapsuleGeometry(0.14, 0.1, 3, 10),
     legs,
@@ -263,7 +284,7 @@ export function walker(r, mat) {
       pick(r, ["#3a2a20", "#2b2f3a", "#6b4a2b"]),
       place(0, 1.28, -0.2),
     );
-  head(body, r, 1.73, 0);
+  head(body, r, 1.73, 0, o.gender);
   g.add(new THREE.Mesh(body.geometry(), mat));
   const hand = pick(r, SKIN);
   /** @type {THREE.Object3D[]} */

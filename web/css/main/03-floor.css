@@ -1632,3 +1632,32 @@ body[data-mode="cafe"] > main {
     animation: none !important;
   }
 }
+
+/* Who the visitor is: asked on arriving, and changed from the walking bar. */
+.guest-dialog h2 {
+  font-size: 1.15rem;
+}
+.guest-gender {
+  margin-top: 2px;
+}
+.guest-gender span {
+  text-align: center;
+}
+.guest-skip {
+  display: block;
+  margin: 14px auto 0;
+  border: 0;
+  background: none;
+  color: #8b8078;
+  font: inherit;
+  font-size: 0.74rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.walk-hud .guest-edit {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

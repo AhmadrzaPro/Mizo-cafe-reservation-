@@ -20,6 +20,7 @@ const port = Number(process.env.E2E_PORT || 8790),
     RATE_LIMIT_SETUP_PER_IP_DAY: "100000",
     RATE_LIMIT_RESERVATIONS_PER_IP_HOUR: "100000",
     RATE_LIMIT_TRACKING_PER_IP_HOUR: "100000",
+    RATE_LIMIT_VISITORS_PER_IP_HOUR: "100000",
   };
 
 // ZarinPal answers locally; the browser's trip to the bank is intercepted in the tests.

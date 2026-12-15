@@ -16,6 +16,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
+  DOOR_HALF,
   TYPES,
   UPSTAIRS,
   WALKER_R,
@@ -35,6 +36,8 @@ import { createScenery } from "./scenery.js";
 import { createSurfaces, fit } from "./surfaces.js";
 import { createWalker } from "./walker.js";
 import { stairPath } from "./upstairs.js";
+import { canvasTexture, whenFont } from "./paint.js";
+import { drawGreeting } from "./greeting.js";
 import {
   Kit,
   hashOf,
@@ -179,9 +182,24 @@ export function createFloor(container, hooks) {
 
   const scene = new THREE.Scene();
   /** The walker, seen from behind by the follow camera. */
-  const self = figure(seeded(11), peopleMaterial());
+  let self = figure(seeded(11), peopleMaterial());
   self.visible = false;
   scene.add(self);
+  /** Who walks: the name and gender the visitor gave, for their figure and the greeting. */
+  let guest = { name: "", gender: /** @type {"male" | "female" | undefined} */ (undefined) };
+  let brandName = "";
+  // The greeting in a speech bubble over the host at the door, drawn on a canvas.
+  const bubble = canvasTexture(1024, 300, (g, w, h) =>
+    drawGreeting(g, w, h, guest.name, brandName),
+  );
+  whenFont(bubble.redraw);
+  const bubbleM = new THREE.SpriteMaterial({
+    map: bubble.texture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0,
+    toneMapped: false,
+  });
   const DAY_BG = new THREE.Color("#f3ede6");
   scene.background = DAY_BG.clone();
   // Fog only far behind what the camera looks at: it hides the ground's edge at the horizon.
@@ -938,7 +956,80 @@ export function createFloor(container, hooks) {
       placeWalker();
     }
     upperObs = stair ? upperObstacles(upperPlan(layout, stair), stair) : [];
+    placeHost();
     sceneryStale = true;
+  }
+  /**
+   * The host who greets each visitor just inside the door, to one side of it: where no table, plant
+   * or bar stands. None in a hall with no room by the door.
+   * @type {{ x: number, z: number, bubble: THREE.Sprite } | null}
+   */
+  let host = null;
+  let greetK = 0,
+    greetUntil = 0,
+    /** Whether a film walking in through the doors is playing, so the host greets. */
+    greetFilm = false;
+  function placeHost() {
+    const { w, d } = layout.room,
+      start = startSpot(),
+      // A little ahead of where the walk begins and to one side, so the newcomer sees the host
+      // as they come in; failing that, beside the door.
+      ahead = [2.6, 3.4].flatMap((dz) =>
+        [0.9, -0.9, 1.6, -1.6].map((dx) => ({ x: start.x + dx, z: start.z - dz })),
+      ),
+      byDoor = [DOOR_HALF + 0.8, -(DOOR_HALF + 0.8), DOOR_HALF + 1.7, -(DOOR_HALF + 1.7)].map(
+        (x) => ({ x, z: d / 2 - 0.85 }),
+      ),
+      spot = [...ahead, ...byDoor].find(
+        (p) =>
+          Math.abs(p.x) < w / 2 - 0.5 &&
+          Math.abs(p.z) < d / 2 - 0.5 &&
+          obstacles.every((o) => Math.hypot(p.x - o.x, p.z - o.z) > o.r + 0.75),
+      );
+    host = null;
+    if (!spot || !itemsG) return;
+    const g = new THREE.Group(),
+      body = new THREE.Mesh(
+        standing(seeded(29), { apron: "#7a4b2a" }).geometry(),
+        peopleMaterial(),
+      );
+    body.castShadow = true;
+    g.add(body);
+    g.position.set(spot.x, 0, spot.z);
+    // Facing the doorway, to greet whoever comes in.
+    g.rotation.y = Math.atan2(-spot.x, d / 2 - spot.z + 0.6);
+    const sprite = new THREE.Sprite(bubbleM);
+    sprite.scale.set(1.9, 1.9 * (300 / 1024), 1);
+    sprite.position.set(spot.x, 2.32, spot.z);
+    sprite.renderOrder = 5;
+    sprite.visible = false;
+    // Shared: the group's disposal must leave the bubble's material and texture alone.
+    sprite.userData.shared = true;
+    itemsG.add(g, sprite);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.35 });
+    host = { x: spot.x, z: spot.z, bubble: sprite };
+  }
+  /** Shows the greeting while walking in, for a while after, and whenever the walker is near. */
+  function greetStep(/** @type {number} */ dt) {
+    if (!host) return;
+    const cam = persp.position;
+    let want = false;
+    if (view === "walk")
+      want =
+        !me.level &&
+        !menuView &&
+        (now() < greetUntil || Math.hypot(me.x - host.x, me.z - host.z) < 2.6);
+    else if (greetFilm) want = underRoof(cam) && Math.hypot(cam.x - host.x, cam.z - host.z) < 11;
+    const k = greetK + ((want ? 1 : 0) - greetK) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(k - greetK) < 1e-3 && !want && greetK < 0.01) {
+      host.bubble.visible = false;
+      return;
+    }
+    greetK = k;
+    bubbleM.opacity = k;
+    host.bubble.visible = k > 0.01;
+    host.bubble.position.y = 2.32 + Math.sin(now() * 2.2) * 0.025 + (1 - k) * 0.12;
+    invalid = true;
   }
   /** Labels stand above the tables in the dollhouse, and low, like table cards, when walking. */
   function placeLabels() {
@@ -1718,6 +1809,7 @@ export function createFloor(container, hooks) {
       }
       invalid = true;
     }
+    greetStep(gap);
     // While a film plays the browser has little time between frames: lend the surfaces some.
     if (view !== "iso") surfaces.work(3);
     if (view !== "iso") {
@@ -1805,6 +1897,32 @@ export function createFloor(container, hooks) {
     /** The café's name, for the neon sign over the door. @param {string} name */
     setBrand(name) {
       scenery.setBrand(name);
+      brandName = (name || "").trim();
+      bubble.redraw();
+    },
+    /**
+     * The visitor: their figure (a man or a woman) and the name the host at the door greets.
+     * @param {{ name?: string, gender?: "male" | "female" }} g
+     */
+    setGuest(g) {
+      const name = (g.name || "").trim(),
+        gender = g.gender === "male" || g.gender === "female" ? g.gender : undefined;
+      if (name === guest.name && gender === guest.gender) return;
+      if (gender !== guest.gender) {
+        const next = figure(seeded(hashOf(`${gender}:${name}`) || 11), peopleMaterial(), {
+          gender,
+        });
+        next.visible = self.visible;
+        next.position.copy(self.position);
+        next.rotation.copy(self.rotation);
+        scene.remove(self);
+        disposeGroup(self);
+        self = next;
+        scene.add(self);
+      }
+      guest = { name, gender };
+      container.dataset.guest = gender || "";
+      bubble.redraw();
     },
     /** The current view: "iso", "intro", "move" (between views) or "walk". */
     view: () => view,
@@ -1859,8 +1977,11 @@ export function createFloor(container, hooks) {
             overhead: underRoof(cam),
           });
           if (e > 0.62) labels.domElement.classList.remove("hide");
+          // Through the open doors, the host greets the visitor.
+          greetFilm = g > 0.3 && g < 0.62;
         },
         done() {
+          greetFilm = false;
           landIso();
           o.done?.();
         },
@@ -1915,7 +2036,9 @@ export function createFloor(container, hooks) {
               overhead: underRoof(cam),
             });
             scenery.setDoor(smooth(0.5, 0.64, g));
-            // Through the doors, the camera catches up with the walker, who waits inside.
+            // Through the doors, the camera catches up with the walker, who waits inside, and the
+            // host by the door greets them.
+            greetFilm = g > 0.5;
             self.visible = g > 0.62;
             self.position.set(me.x, 0, me.z);
             self.rotation.y = me.yaw + Math.PI;
@@ -1926,6 +2049,8 @@ export function createFloor(container, hooks) {
             showScenery({ outdoor: true, sink: 0, overhead: true });
             setAmbience(WALK_AMBIENCE);
             camBack = roomBehind(me);
+            greetFilm = false;
+            greetUntil = now() + 7;
             placeWalker();
             labels.domElement.classList.remove("hide");
             setView("walk");
@@ -2071,6 +2196,7 @@ export function createFloor(container, hooks) {
     "zoom",
     "turn",
     "setBrand",
+    "setGuest",
     "setLocation",
   ]) {
     const method = /** @type {any} */ (api)[name];

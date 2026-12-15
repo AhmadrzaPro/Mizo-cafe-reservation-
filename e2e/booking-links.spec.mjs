@@ -1,6 +1,6 @@
 // Readable booking links in a real browser: the owner names the café and a branch, and each link
 // opens that branch for customers; old ?cafe= links still work and show the readable one.
-import { createCafe, expect, signInOwner, test } from "./fixtures.mjs";
+import { createCafe, expect, knownGuest, signInOwner, test } from "./fixtures.mjs";
 
 const unique = () => Math.random().toString(36).slice(2, 8);
 
@@ -38,8 +38,9 @@ test("the owner names the café and a branch, and the branch's link opens that b
   await expect(page.locator(".branch-link", { hasText: branchLink })).toBeVisible();
 
   // A customer opening the branch's link books at that branch, and can switch branches.
-  const context = await browser.newContext({ baseURL }),
-    customer = await context.newPage();
+  const context = await browser.newContext({ baseURL });
+  await knownGuest(context);
+  const customer = await context.newPage();
   await customer.goto(`/${cafeLink}/${branchLink}`);
   await expect(customer.locator("#floorCafePlace")).toContainText("شعبه ونک");
   await expect(customer.locator("#floorBranch")).toBeVisible();
@@ -67,8 +68,9 @@ test("an unknown café's link answers 404 and shows the page without any café",
   baseURL,
 }) => {
   // Chrome logs the 404 of the page itself; that is the only message expected here.
-  const context = await browser.newContext({ baseURL }),
-    page = await context.newPage(),
+  const context = await browser.newContext({ baseURL });
+  await knownGuest(context);
+  const page = await context.newPage(),
     problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {

@@ -33,6 +33,7 @@ import { paymentMode } from "./gateway.js";
 import { completeGatewayPayment, payReservation, readPayments, refundPayment } from "./payments.js";
 import { consumeLimit, limits, rateLimitedReply } from "./rate-limit.js";
 import { createHold, releaseHold } from "./holds.js";
+import { recordVisit } from "./visitors.js";
 import { readReports } from "./reports.js";
 import {
   cancelReservation,
@@ -496,6 +497,12 @@ app.delete(`${BRANCH}/holds/:id`, loadBranch, async (c) =>
     (await readBody(c.req.raw, schemas.holdRelease)).token,
   ),
 );
+// A visitor arriving at the 3D floor: their name and gender, for their figure and greeting.
+app.post(`${BRANCH}/visitors`, loadBranch, async (c) => {
+  if (!(await withinLimit(c, "visitorsPerIp", "visitor"))) return rateLimitedReply();
+  return recordVisit(c.env.DB, c.get("branch"), await readBody(c.req.raw, schemas.visitor));
+});
+app.all(`${BRANCH}/visitors`, methodNotAllowed);
 app.all(`${BRANCH}/holds`, methodNotAllowed);
 app.all(`${BRANCH}/holds/:id`, methodNotAllowed);
 app.get(`${BRANCH}/reservations`, branchWrite("reservations"), async (c) => {

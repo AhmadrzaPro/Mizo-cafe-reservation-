@@ -336,6 +336,37 @@ paths:
         "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
         "409": { $ref: "#/components/responses/Error", description: "`table_unavailable` (booked or held), `outside_hours`, `reservations_disabled`, `online_booking_paused`" }
         "429": { $ref: "#/components/responses/Error", description: "`too_many_holds`, `rate_limited`" }
+  /api/cafes/{cafe}/branches/{branch}/visitors:
+    post:
+      operationId: recordVisitor
+      tags: [Booking]
+      summary: Record a visitor arriving at the 3D floor
+      description: |
+        The first name and gender a visitor gives on arriving: the figure they walk as and the
+        greeting at the door use them. Without a token, or with one this branch did not give out,
+        a new visitor is stored; with the token from an earlier answer, the same visitor's name and
+        gender are updated and a visit is counted. Only the token's hash is stored, and no phone
+        number or IP.
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, gender]
+              properties:
+                name: { type: string, maxLength: 200, description: "Trimmed to 40 characters." }
+                gender: { type: string, enum: [male, female] }
+                token: { type: string, maxLength: 80, description: "From an earlier answer, for a return visit." }
+      responses:
+        "200": { description: A return visit., content: { application/json: { schema: { $ref: "#/components/schemas/Visitor" } } } }
+        "201": { description: A new visitor., content: { application/json: { schema: { $ref: "#/components/schemas/Visitor" } } } }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_request`, `invalid_name`, `invalid_gender`" }
+        "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
+        "429": { $ref: "#/components/responses/Error", description: "`rate_limited`" }
   /api/cafes/{cafe}/branches/{branch}/holds/{id}:
     delete:
       operationId: releaseHold
@@ -1097,6 +1128,13 @@ components:
         error: { type: string, description: "A stable code to branch on." }
         message: { type: string, description: "A Persian sentence for people." }
         fields: { type: array, items: { type: string }, description: "With `invalid_request`." }
+    Visitor:
+      type: object
+      properties:
+        token: { type: string, description: "Secret; keep it on the device and send it on the next visit." }
+        name: { type: string, description: "The name as stored." }
+        gender: { type: string, enum: [male, female] }
+        returning: { type: boolean }
     Instant:
       type: string
       format: date-time
