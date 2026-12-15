@@ -145,8 +145,8 @@ export function drawLocation(g, w, h, loc) {
     g.fillStyle = "#5a3a24";
     g.font = `600 46px ${FONT}`;
     g.fillText(loc.place, right, 380, W - mx - mw - 130);
-    g.font = `400 34px ${FONT}`;
-    g.fillStyle = "#6b5444";
+    g.font = `600 40px ${FONT}`;
+    g.fillStyle = "#4a3020";
     let y2 = 460;
     for (const line of wrap(g, loc.address || "", W - mx - mw - 130).slice(0, 3)) {
       g.fillText(line, right, y2);
@@ -154,7 +154,7 @@ export function drawLocation(g, w, h, loc) {
     }
     g.font = `500 32px ${FONT}`;
     g.fillStyle = "#8a5a36";
-    g.fillText(coordsText(loc), right, Math.max(y2 + 40, 640));
+    if (!loc.approx) g.fillText(coordsText(loc), right, Math.max(y2 + 40, 640));
   }
   // A note under the info.
   g.strokeStyle = "rgba(90, 58, 36, 0.35)";

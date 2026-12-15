@@ -11,7 +11,7 @@ import { followGatewayRedirect, payButtonLabel, payingLabel } from "../payment-f
 import { state, store } from "../state.js";
 import { forgetHold, holdTable, releaseHold, startCountdown } from "../table-hold.js";
 import { loadEngine } from "./loader.js";
-import { TEST_LOCATION, coordsText, mapLinks } from "./place.js";
+import { TEST_LOCATION, detailText, mapLinks } from "./place.js";
 import {
   DECOR,
   TAGS,
@@ -1089,7 +1089,7 @@ function showLocation() {
     links = mapLinks(loc);
   scene?.setLocation(loc);
   byId("floorMapPlace").textContent = loc.place;
-  byId("floorMapCoords").textContent = coordsText(loc);
+  byId("floorMapCoords").textContent = detailText(loc);
   /** @type {HTMLAnchorElement} */ (byId("floorMapGoogle")).href = links.google;
   /** @type {HTMLAnchorElement} */ (byId("floorMapOsm")).href = links.osm;
 }

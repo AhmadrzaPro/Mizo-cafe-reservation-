@@ -25,6 +25,7 @@ import {
 } from "../web/src/floor3d/model.js";
 import { normalizeLayout, starterLayout, TABLE_TYPES } from "../worker/src/map.js";
 import { TYPES } from "../web/src/floor3d/model.js";
+import { TEST_LOCATION, detailText, mapLinks } from "../web/src/floor3d/place.js";
 import { assets, page } from "../dist/server/site-content.js";
 
 const room = { w: 24, d: 16, terrace: 6 };
@@ -227,6 +228,17 @@ test("the location board hangs between the right wall's windows, and the stair l
       "clear of the board and the space in front of it",
     );
   }
+});
+
+test("the test location reads Daneshjoo Boulevard, Gonbad-e Kavus, and map links search for it", () => {
+  assert.equal(TEST_LOCATION.address, "گنبد کاووس، بلوار دانشجو");
+  assert.equal(detailText(TEST_LOCATION), "گنبد کاووس، بلوار دانشجو", "no town-only coordinates");
+  const links = mapLinks(TEST_LOCATION);
+  assert.ok(links.google.endsWith(encodeURIComponent("گنبد کاووس، بلوار دانشجو")));
+  assert.ok(links.osm.includes("search?query="));
+  const exact = { lat: 37.25, lng: 55.17, place: "گنبد کاووس" };
+  assert.match(mapLinks(exact).google, /query=37\.25,55\.17$/);
+  assert.match(detailText(exact), /۳۷٫۲۵/);
 });
 
 test("upstairs, everything stands clear of the stairwell, its landing and each other", () => {
