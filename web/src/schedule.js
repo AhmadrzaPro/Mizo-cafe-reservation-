@@ -1,19 +1,24 @@
 import { scheduleUrl } from "./api.js";
 import { fetchAvailability } from "./booking.js";
 import { byId, html, setHtml, required } from "./dom.js";
-import { formatPersianDate, isoValue, setJalaliInput } from "./format.js";
+import { faDigits, formatPersianDate, isoValue, setJalaliInput } from "./format.js";
 import { store } from "./state.js";
 
 export const weekNames = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
 export function renderSchedule() {
   const wrap = byId("weekHours");
   wrap.replaceChildren();
-  store.cafeSchedule.hours.forEach((h) => {
+  // The Iranian week, from Saturday (weekday 6) to Friday.
+  const week = [...store.cafeSchedule.hours].sort(
+    (a, b) => ((a.weekday + 1) % 7) - ((b.weekday + 1) % 7),
+  );
+  week.forEach((h) => {
     const row = document.createElement("div");
     row.className = "hour-row";
     setHtml(
       row,
-      html`<b>${weekNames[h.weekday]}</b
+      html`<b
+          >${weekNames[h.weekday]}<small class="next-day" hidden>بسته‌شدن بعد از نیمه‌شب</small></b
         ><label
           ><input type="checkbox" data-closed="${h.weekday}" ${h.closed && "checked"} />
           تعطیل</label
@@ -34,10 +39,19 @@ export function renderSchedule() {
       h.closed = /** @type {HTMLInputElement} */ (e.target).checked;
       renderSchedule();
     };
-    /** @type {HTMLInputElement} */ (row.querySelector("[data-open]")).onchange = (e) =>
-      (h.openTime = /** @type {HTMLInputElement} */ (e.target).value);
-    /** @type {HTMLInputElement} */ (row.querySelector("[data-close]")).onchange = (e) =>
-      (h.closeTime = /** @type {HTMLInputElement} */ (e.target).value);
+    // A closing time at or before the opening time is after midnight; say so, without
+    // redrawing the row under the cursor.
+    const nextDay = required(".next-day", row),
+      overnight = () => (nextDay.hidden = h.closed || h.closeTime > h.openTime);
+    overnight();
+    /** @type {HTMLInputElement} */ (row.querySelector("[data-open]")).onchange = (e) => {
+      h.openTime = /** @type {HTMLInputElement} */ (e.target).value;
+      overnight();
+    };
+    /** @type {HTMLInputElement} */ (row.querySelector("[data-close]")).onchange = (e) => {
+      h.closeTime = /** @type {HTMLInputElement} */ (e.target).value;
+      overnight();
+    };
     wrap.appendChild(row);
   });
   const list = byId("closureList");
@@ -48,7 +62,13 @@ export function renderSchedule() {
       item,
       html`<span
           >${formatPersianDate(c.startDate)} تا
-          ${formatPersianDate(c.endDate)}${c.reason && ` · ${c.reason}`}</span
+          ${formatPersianDate(c.endDate)}${c.reason && ` · ${c.reason}`}${
+            (c.bookings || 0) > 0 &&
+            html`<b class="closure-warn"
+              >${faDigits(c.bookings)} رزرو فعال در این روزهاست و لغو نمی‌شود؛ با مهمان‌ها تماس
+              بگیرید.</b
+            >`
+          }</span
         ><button type="button">حذف</button>`,
     );
     required("button", item).onclick = () => {
@@ -106,7 +126,10 @@ export function wireSchedule() {
       store.cafeSchedule = data;
       renderSchedule();
       await fetchAvailability();
-      status.textContent = "تقویم شعبه ذخیره شد.";
+      const affected = data.closures.reduce((n, c) => n + (c.bookings || 0), 0);
+      status.textContent = affected
+        ? `تقویم شعبه ذخیره شد. ${faDigits(affected)} رزرو فعال در روزهای تعطیل هست؛ با مهمان‌ها تماس بگیرید.`
+        : "تقویم شعبه ذخیره شد.";
     } catch (err) {
       status.textContent = err.message;
     } finally {

@@ -2,7 +2,7 @@ import { branchRow } from "./branches.js";
 import { reply } from "./http.js";
 import { readSettings } from "./settings.js";
 import { deliverSmsMessage, smsText } from "./sms.js";
-import { isoInstant, tehranInstant } from "./util/dates.js";
+import { isoInstant, tehranInstant, tehranNow } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
 import { maskMobile } from "./util/mobile.js";
 export async function queueReservationMessages(env, branch, reservation, settings) {
@@ -39,12 +39,15 @@ export async function queueReservationMessages(env, branch, reservation, setting
       })
     ).status;
   }
-  if (settings.smsReminderEnabled) {
-    const scheduledAt = tehranInstant(
-        `${reservation.date}T${reservation.time}`,
-        settings.smsReminderMinutes,
-      ),
-      id = randomId("sms"),
+  const scheduledAt = tehranInstant(
+    `${reservation.date}T${reservation.time}`,
+    settings.smsReminderMinutes,
+  );
+  // A booking made inside the reminder window (or a walk-in) has just had its confirmation; a
+  // reminder straight after it would only cost another SMS.
+  if (settings.smsReminderEnabled && scheduledAt <= createdAt) results.reminder = "skipped";
+  else if (settings.smsReminderEnabled) {
+    const id = randomId("sms"),
       message = smsText("reminder", reservation, branch);
     await env.DB.prepare(
       "INSERT INTO sms_messages (id,branch_id,reservation_id,kind,mobile,customer_name,message,status,scheduled_at,sent_at,provider,provider_message_id,error,created_at) VALUES (?,?,?,?,?,?,?,'queued',?,NULL,'demo',NULL,'',?)",
@@ -69,9 +72,14 @@ export async function queueReservationMessages(env, branch, reservation, setting
 export async function processDueReminders(env, branchId = null) {
   const now = isoInstant(),
     condition = branchId ? "AND m.branch_id=?" : "",
-    query = `SELECT m.id,m.kind,m.mobile,r.tracking_code,r.reserved_at,b.name AS branch_name,b.cafe_id FROM sms_messages m JOIN reservations r ON r.id=m.reservation_id JOIN branches b ON b.id=m.branch_id WHERE m.kind='reminder' AND m.status='queued' AND m.scheduled_at<=? AND r.status NOT IN ('cancelled','completed','no_show') ${condition} ORDER BY m.scheduled_at LIMIT 25`,
+    query = `SELECT m.id,m.kind,m.mobile,r.tracking_code,r.reserved_at,b.name AS branch_name,b.cafe_id FROM sms_messages m JOIN reservations r ON r.id=m.reservation_id JOIN branches b ON b.id=m.branch_id WHERE m.kind='reminder' AND m.status='queued' AND m.scheduled_at<=? AND r.status IN ('pending','confirmed') AND r.reserved_at>? ${condition} ORDER BY m.scheduled_at LIMIT 25`,
     statement = env.DB.prepare(query),
-    result = branchId ? await statement.bind(now, branchId).all() : await statement.bind(now).all(),
+    // Only bookings still to come: none for guests who have arrived, or whose time has passed
+    // while reminders could not be sent.
+    later = tehranNow().key,
+    result = branchId
+      ? await statement.bind(now, later, branchId).all()
+      : await statement.bind(now, later).all(),
     rows = result.results || [];
   let processed = 0;
   for (const row of rows) {

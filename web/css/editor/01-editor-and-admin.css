@@ -402,6 +402,15 @@
 .hour-row b {
   font-size: 0.76rem;
 }
+.hour-row b .next-day {
+  display: block;
+  color: #a0663a;
+  font-size: 0.62rem;
+  font-weight: 500;
+}
+.hour-row b .next-day[hidden] {
+  display: none;
+}
 .hour-row label {
   font-size: 0.68rem;
   color: #7d726a;
@@ -450,6 +459,13 @@
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 0.66rem;
+}
+.closure-list .closure-warn {
+  display: block;
+  margin-top: 4px;
+  color: #a23f31;
+  font-weight: 600;
+  line-height: 1.6;
 }
 .closure-list button {
   border: 0;

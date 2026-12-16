@@ -1,4 +1,4 @@
-import { bookingTimeError, lockTimes } from "./availability.js";
+import { IN_SERVICE, bookingTimeError, inServiceBinds, lockTimes } from "./availability.js";
 import { paymentMode } from "./gateway.js";
 import { reply } from "./http.js";
 import { queueReservationMessages } from "./notifications.js";
@@ -97,10 +97,11 @@ export async function createReservation(env, branch, body, settings, operational
   const placeholders = ids.map(() => "?").join(","),
     tableResult = await db
       .prepare(
-        `SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND t.operational_status='available' AND a.kind IN (SELECT kind FROM areas WHERE branch_id=? AND (?='both' OR kind=?)) AND t.id IN (${placeholders})`,
+        `SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND ${IN_SERVICE} AND a.kind IN (SELECT kind FROM areas WHERE branch_id=? AND (?='both' OR kind=?)) AND t.id IN (${placeholders})`,
       )
       .bind(
         branch.id,
+        ...inServiceBinds(date),
         branch.id,
         branch.space_mode || "indoor",
         branch.space_mode || "indoor",
@@ -311,6 +312,15 @@ export function publicReservation(row) {
 export async function cancelReservation(db, row, code, mobile) {
   if (!["pending", "confirmed"].includes(row.status))
     return reply({ error: "cannot_cancel", message: "این رزرو قابل لغو نیست." }, 409);
+  // Once its time has come the café decides (arrived or no-show); the customer can no longer cancel.
+  if (row.reserved_at <= tehranNow().key)
+    return reply(
+      {
+        error: "reservation_started",
+        message: "زمان این رزرو رسیده یا گذشته است؛ برای تغییر با کافه تماس بگیرید.",
+      },
+      409,
+    );
   const result = await db.batch([
     db
       .prepare(

@@ -342,6 +342,7 @@ app.get(`${BRANCH}/operations`, opsAccess, async (c) => {
     date = c.req.query("date") || now.date,
     time = c.req.query("time") || now.time;
   if (!validDate(date) || !validTime(time)) return reply({ error: "invalid_datetime" }, 400);
+  await expireUnpaidReservations(c.env.DB, c.get("branch").id);
   return reply(
     await readOperations(
       c.env.DB,
@@ -357,14 +358,16 @@ app.post(
   `${BRANCH}/operations/reservations`,
   opsAccess,
   opsWrite("reservations.write", "اجازه ثبت رزرو ندارید."),
-  async (c) =>
-    createReservation(
+  async (c) => {
+    await expireUnpaidReservations(c.env.DB, c.get("branch").id);
+    return createReservation(
       c.env,
       c.get("branch"),
       await readJson(c.req.raw),
       await branchSettings(c),
       true,
-    ),
+    );
+  },
 );
 app.patch(
   `${BRANCH}/operations/reservations/:id`,
@@ -481,6 +484,8 @@ app.post(`${BRANCH}/reservations`, loadBranch, async (c) => {
 // Holding a table while the customer fills in the booking form (holds.js).
 app.post(`${BRANCH}/holds`, loadBranch, async (c) => {
   if (!(await withinLimit(c, "holdsPerIp", "hold"))) return rateLimitedReply();
+  // A booking whose deposit is overdue no longer keeps its table.
+  await expireUnpaidReservations(c.env.DB, c.get("branch").id);
   return createHold(
     c.env,
     c.get("branch"),
@@ -513,7 +518,8 @@ app.get(`${BRANCH}/reservations`, branchWrite("reservations"), async (c) => {
   const result = await c.env.DB.prepare(
     "SELECT r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.status,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.branch_id=? AND r.reserved_at>=? AND r.reserved_at<? GROUP BY r.id ORDER BY r.reserved_at",
   )
-    .bind(branch.id, `${date}T00:00`, `${date}T23:59`)
+    // The whole day: "T24" sorts after every time of it, 23:59 included.
+    .bind(branch.id, `${date}T00:00`, `${date}T24`)
     .all();
   return reply({ reservations: result.results || [] });
 });

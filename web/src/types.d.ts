@@ -207,6 +207,8 @@ export interface Closure {
   startDate: string;
   endDate: string;
   reason: string;
+  /** Bookings still to come inside the closure, which it does not cancel. */
+  bookings?: number;
 }
 
 export interface Availability {

@@ -1,4 +1,4 @@
-import { dayRules } from "./settings.js";
+import { dayRules, openSpan } from "./settings.js";
 import { isoInstant, minutes, pad, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 // Locks retain their audit role; exact overlap is enforced by database triggers.
 export function lockTimes(date, time) {
@@ -10,14 +10,27 @@ export function bookingTimeError(date, time, duration, rules, operational = fals
     key = `${date}T${time}`;
   // Walk-ins may use the current minute, never an earlier minute.
   if (key < now.key || (!operational && key === now.key)) return "past_booking";
-  if (
-    rules.closed ||
-    minutes(time) < minutes(rules.openTime) ||
-    minutes(time) + duration > minutes(rules.closeTime)
-  )
+  const span = openSpan(rules);
+  if (rules.closed || minutes(time) < span.open || minutes(time) + duration > span.close)
     return "outside_hours";
   return null;
 }
+/**
+ * Whether a table is in service for bookings on a date. «نظافت» (dirty) and «غیرفعال» (inactive)
+ * are set from the staff dashboard for what is happening now, so they keep a table out of
+ * today's bookings only; to take a table out for longer, it is made non-reservable on the map.
+ * SQL callers use IN_SERVICE with the binds from inServiceBinds(date).
+ * @param {{ operational_status?: string | null }} table
+ * @param {string} date
+ */
+export function inService(table, date) {
+  return (
+    !table.operational_status || table.operational_status === "available" || date > tehranNow().date
+  );
+}
+export const IN_SERVICE = "(t.operational_status='available' OR ?>?)";
+/** @param {string} date */
+export const inServiceBinds = (date) => [date, tehranNow().date];
 export async function availableTables(db, date, time, settings, tables) {
   const start = `${date}T${time}`,
     end = timeAt(date, minutes(time) + settings.reservationDuration + settings.bufferMinutes);
@@ -29,9 +42,7 @@ export async function availableTables(db, date, time, settings, tables) {
     .bind(end, start, isoInstant(), end, start)
     .all();
   const busy = new Set((result.results || []).map((r) => r.table_id));
-  return tables.filter(
-    (t) => !busy.has(t.id) && (!t.operational_status || t.operational_status === "available"),
-  );
+  return tables.filter((t) => !busy.has(t.id) && inService(t, date));
 }
 export async function availability(db, branch, date, partySize, settings) {
   const rules = await dayRules(db, branch, date);
@@ -41,13 +52,14 @@ export async function availability(db, branch, date, partySize, settings) {
       : "indoor",
     result = await db
       .prepare(
-        "SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND t.operational_status='available' AND (?='both' OR a.kind=?) ORDER BY t.name",
+        `SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND ${IN_SERVICE} AND (?='both' OR a.kind=?) ORDER BY t.name`,
       )
-      .bind(branch.id, mode, mode)
+      .bind(branch.id, ...inServiceBinds(date), mode, mode)
       .all(),
     tables = result.results || [],
-    start = minutes(rules.openTime),
-    latest = minutes(rules.closeTime) - settings.reservationDuration,
+    span = openSpan(rules),
+    start = span.open,
+    latest = Math.min(span.close - settings.reservationDuration, span.lastStart),
     slots = [];
   for (let value = start; value <= latest; value += settings.slotInterval) {
     const time = `${pad(Math.floor(value / 60))}:${pad(value % 60)}`,
