@@ -68,6 +68,7 @@ export interface ElementIds {
   "floorDays": HTMLElement;
   "floorEditTools": HTMLElement;
   "floorFallback": HTMLElement;
+  "floorGuestEdit": HTMLButtonElement;
   "floorHint": HTMLElement;
   "floorHome": HTMLButtonElement;
   "floorHours": HTMLElement;
@@ -108,6 +109,13 @@ export interface ElementIds {
   "floorZones": HTMLElement;
   "floorZoomIn": HTMLButtonElement;
   "floorZoomOut": HTMLButtonElement;
+  "guestCafe": HTMLElement;
+  "guestDialog": HTMLDialogElement;
+  "guestError": HTMLElement;
+  "guestForm": HTMLFormElement;
+  "guestName": HTMLInputElement;
+  "guestSkip": HTMLButtonElement;
+  "guestTitle": HTMLElement;
   "jalaliCancel": HTMLButtonElement;
   "jalaliDays": HTMLElement;
   "jalaliMonthTitle": HTMLElement;

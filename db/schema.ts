@@ -254,6 +254,17 @@ export const tableHolds = sqliteTable("table_holds", {
   createdAt: text("created_at").notNull(),
 }, (table) => [uniqueIndex("idx_table_holds_token_hash").on(table.tokenHash), index("idx_table_holds_table_expires").on(table.tableId, table.expiresAt), index("idx_table_holds_client").on(table.clientKey, table.branchId, table.expiresAt)]);
 
+export const cafeVisitors = sqliteTable("cafe_visitors", {
+  id: text("id").primaryKey(),
+  branchId: text("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  gender: text("gender").notNull(),
+  visits: integer("visits").notNull().default(1),
+  tokenHash: text("token_hash").notNull(),
+  createdAt: text("created_at").notNull(),
+  lastSeenAt: text("last_seen_at").notNull(),
+}, (table) => [uniqueIndex("idx_cafe_visitors_token_hash").on(table.tokenHash), index("idx_cafe_visitors_branch_seen").on(table.branchId, table.lastSeenAt)]);
+
 export const cafeTables = sqliteTable("cafe_tables", {
   id: text("id").primaryKey(),
   areaId: text("area_id").notNull().references(() => areas.id, { onDelete: "cascade" }),

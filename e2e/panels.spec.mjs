@@ -1,4 +1,4 @@
-import { api, createCafe, expect, signInOwner, test } from "./fixtures.mjs";
+import { api, createCafe, expect, knownGuest, signInOwner, test } from "./fixtures.mjs";
 
 test("panel controls respond: notice, schedule, table editing and branch switches", async ({
   page,
@@ -92,8 +92,9 @@ test("a table the owner adds and saves in the floor editor is offered to custome
   // The saved floor is drawn again from above, with nothing over it.
   await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
 
-  const context = await browser.newContext({ baseURL }),
-    customer = await context.newPage();
+  const context = await browser.newContext({ baseURL });
+  await knownGuest(context);
+  const customer = await context.newPage();
   await customer.goto(cafe.url);
   await customer.locator("#floorPlus").click();
   await customer.locator("#floorPlus").click();

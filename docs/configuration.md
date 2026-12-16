@@ -52,6 +52,7 @@ Each limit is counted in the `rate_limits` table with one atomic upsert per chec
 | `RATE_LIMIT_SETUP_PER_IP_DAY` | `5` | New cafés per client IP per day (and three an hour per owner mobile) |
 | `RATE_LIMIT_RESERVATIONS_PER_IP_HOUR` | `10` | Public bookings per client IP per café per hour |
 | `RATE_LIMIT_HOLDS_PER_IP_HOUR` | `30` | Table holds per client IP per hour; a client also holds at most two tables of a branch at once (`429 too_many_holds`) |
+| `RATE_LIMIT_VISITORS_PER_IP_HOUR` | `60` | Visitors recorded on arriving at a 3D floor, per client IP per hour |
 | `MAX_ACTIVE_RESERVATIONS_PER_MOBILE` | `3` | Active future public bookings per mobile per branch (`429 active_reservation_limit`). Staff bookings are not capped |
 | `SMS_DAILY_CAP_PER_CAFE` | `300` | Booking SMS per café per day. Past it the booking still succeeds and the message is logged as `skipped` with error `daily_cap` |
 

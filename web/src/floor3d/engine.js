@@ -16,6 +16,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
+  DOOR_HALF,
   TYPES,
   UPSTAIRS,
   WALKER_R,
@@ -35,16 +36,9 @@ import { createScenery } from "./scenery.js";
 import { createSurfaces, fit } from "./surfaces.js";
 import { createWalker } from "./walker.js";
 import { stairPath } from "./upstairs.js";
-import {
-  Kit,
-  hashOf,
-  peopleMaterial,
-  place,
-  seated,
-  seeded,
-  standing,
-  walker as figure,
-} from "./people.js";
+import { canvasTexture, whenFont } from "./paint.js";
+import { drawGreeting } from "./greeting.js";
+import { Kit, hashOf, peopleMaterial, place, seated, seeded, standing } from "./people.js";
 
 const fa = (n) => Number(n).toLocaleString("fa-IR");
 /**
@@ -61,12 +55,7 @@ function shadeTexture(paint, n = 128) {
 const ISO = new THREE.Vector3(26, 26, 26),
   TOP = new THREE.Vector3(0, 45, 0.01);
 const EYE = 1.62,
-  WALK_FOV = 74,
-  /**
-   * Walking, the camera follows a little behind and above the walker, who is seen from behind:
-   * `back` metres back at most (less near a wall), `up` higher, and tilted down by `tilt`.
-   */
-  FOLLOW = { back: 2.1, up: 0.55, tilt: -0.12 },
+  WALK_FOV = 66,
   WALK_AMBIENCE = 0.78,
   FAR = 400;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -178,10 +167,21 @@ export function createFloor(container, hooks) {
   });
 
   const scene = new THREE.Scene();
-  /** The walker, seen from behind by the follow camera. */
-  const self = figure(seeded(11), peopleMaterial());
-  self.visible = false;
-  scene.add(self);
+  /** Who walks: the name and gender the visitor gave, for the greeting. */
+  let guest = { name: "", gender: /** @type {"male" | "female" | undefined} */ (undefined) };
+  let brandName = "";
+  // The greeting in a speech bubble over the host at the door, drawn on a canvas.
+  const bubble = canvasTexture(1024, 300, (g, w, h) =>
+    drawGreeting(g, w, h, guest.name, brandName, guest.gender),
+  );
+  whenFont(bubble.redraw);
+  const bubbleM = new THREE.SpriteMaterial({
+    map: bubble.texture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0,
+    toneMapped: false,
+  });
   const DAY_BG = new THREE.Color("#f3ede6");
   scene.background = DAY_BG.clone();
   // Fog only far behind what the camera looks at: it hides the ground's edge at the horizon.
@@ -938,7 +938,80 @@ export function createFloor(container, hooks) {
       placeWalker();
     }
     upperObs = stair ? upperObstacles(upperPlan(layout, stair), stair) : [];
+    placeHost();
     sceneryStale = true;
+  }
+  /**
+   * The host who greets each visitor just inside the door, to one side of it: where no table, plant
+   * or bar stands. None in a hall with no room by the door.
+   * @type {{ x: number, z: number, bubble: THREE.Sprite } | null}
+   */
+  let host = null;
+  let greetK = 0,
+    greetUntil = 0,
+    /** Whether a film walking in through the doors is playing, so the host greets. */
+    greetFilm = false;
+  function placeHost() {
+    const { w, d } = layout.room,
+      start = startSpot(),
+      // A little ahead of where the walk begins and to one side, so the newcomer sees the host
+      // as they come in; failing that, beside the door.
+      ahead = [3.4, 4.2].flatMap((dz) =>
+        [0.8, -0.8, 1.4, -1.4].map((dx) => ({ x: start.x + dx, z: start.z - dz })),
+      ),
+      byDoor = [DOOR_HALF + 0.8, -(DOOR_HALF + 0.8), DOOR_HALF + 1.7, -(DOOR_HALF + 1.7)].map(
+        (x) => ({ x, z: d / 2 - 0.85 }),
+      ),
+      spot = [...ahead, ...byDoor].find(
+        (p) =>
+          Math.abs(p.x) < w / 2 - 0.5 &&
+          Math.abs(p.z) < d / 2 - 0.5 &&
+          obstacles.every((o) => Math.hypot(p.x - o.x, p.z - o.z) > o.r + 0.75),
+      );
+    host = null;
+    if (!spot || !itemsG) return;
+    const g = new THREE.Group(),
+      body = new THREE.Mesh(
+        standing(seeded(29), { apron: "#7a4b2a" }).geometry(),
+        peopleMaterial(),
+      );
+    body.castShadow = true;
+    g.add(body);
+    g.position.set(spot.x, 0, spot.z);
+    // Facing the doorway, to greet whoever comes in.
+    g.rotation.y = Math.atan2(-spot.x, d / 2 - spot.z + 0.6);
+    const sprite = new THREE.Sprite(bubbleM);
+    sprite.scale.set(1.9, 1.9 * (300 / 1024), 1);
+    sprite.position.set(spot.x, 2.32, spot.z);
+    sprite.renderOrder = 5;
+    sprite.visible = false;
+    // Shared: the group's disposal must leave the bubble's material and texture alone.
+    sprite.userData.shared = true;
+    itemsG.add(g, sprite);
+    obstacles.push({ x: spot.x, z: spot.z, r: 0.35 });
+    host = { x: spot.x, z: spot.z, bubble: sprite };
+  }
+  /** Shows the greeting while walking in, for a while after, and whenever the walker is near. */
+  function greetStep(/** @type {number} */ dt) {
+    if (!host) return;
+    const cam = persp.position;
+    let want = false;
+    if (view === "walk")
+      want =
+        !me.level &&
+        !menuView &&
+        (now() < greetUntil || Math.hypot(me.x - host.x, me.z - host.z) < 2.6);
+    else if (greetFilm) want = underRoof(cam) && Math.hypot(cam.x - host.x, cam.z - host.z) < 11;
+    const k = greetK + ((want ? 1 : 0) - greetK) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(k - greetK) < 1e-3 && !want && greetK < 0.01) {
+      host.bubble.visible = false;
+      return;
+    }
+    greetK = k;
+    bubbleM.opacity = k;
+    host.bubble.visible = k > 0.01;
+    host.bubble.position.y = 2.32 + Math.sin(now() * 2.2) * 0.025 + (1 - k) * 0.12;
+    invalid = true;
   }
   /** Labels stand above the tables in the dollhouse, and low, like table cards, when walking. */
   function placeLabels() {
@@ -1106,7 +1179,6 @@ export function createFloor(container, hooks) {
     if (next !== "walk") {
       menuView = null;
       setMenuState("");
-      self.visible = false;
     }
     controls.enabled = next === "iso";
     walker.enable(next === "walk");
@@ -1224,86 +1296,25 @@ export function createFloor(container, hooks) {
   let climb = null;
   /** @type {{ t0: number, from: typeof me, to: { x: number, z: number, yaw: number, pitch: number } } | null} */
   let approach = null;
-  /** How far back the follow camera goes: on a tall, narrow screen, where the walker fills more of the width, further. */
-  const followMost = () => FOLLOW.back * (persp.aspect < 1 ? 1.25 : 1);
-  /** Inside the door, far enough in for the camera to stand behind the walker. */
-  const startSpot = () => ({
-    ...walkTo(layout, 0, Math.max(0, layout.room.d / 2 - 0.35 - followMost()), obstacles),
-    yaw: 0,
-    pitch: -0.1,
-  });
+  /** Inside the door, a step into the hall, facing the host who greets the newcomer. */
+  const startSpot = () => {
+    const p = walkTo(layout, 0, layout.room.d / 2 - 1.4, obstacles);
+    return { ...p, yaw: host ? Math.atan2(p.x - host.x, p.z - host.z) : 0, pitch: -0.1 };
+  };
   /** On the pavement in front of the café, looking up at it, before stepping in. */
   const outsideSpot = () => {
     const { d, terrace } = layout.room;
     return { x: 0, z: d / 2 + (terrace > 0 ? terrace + 0.9 : 0.4) + 2.4, yaw: 0, pitch: 0.2 };
   };
-  /**
-   * Whether the follow camera may stand at (x, z): in the room the walker is in, clear of its
-   * walls, and on the walker's side of the café's front.
-   * @param {number} x @param {number} z @param {{ z: number, level?: number }} p the walker
-   */
-  function camClear(x, z, p) {
-    const { w, d } = layout.room,
-      inside = p.level || p.z < d / 2;
-    if (inside) return Math.abs(x) <= w / 2 - 0.2 && z >= -d / 2 + 0.2 && z <= d / 2 - 0.25;
-    return z >= d / 2 + 0.6 && Math.abs(x) <= w / 2 + 0.3;
-  }
-  /**
-   * How far behind the walker the camera fits, up to FOLLOW.back (a little more on a phone).
-   * @param {{ x: number, z: number, yaw: number, level?: number }} p
-   */
-  function roomBehind(p) {
-    const sx = Math.sin(p.yaw),
-      sz = Math.cos(p.yaw);
-    const most = followMost();
-    let back = 0;
-    for (let b = 0.1; b <= most + 1e-6; b += 0.1) {
-      if (!camClear(p.x + sx * b, p.z + sz * b, p)) break;
-      back = b;
-    }
-    return back;
-  }
-  /**
-   * Where the camera stands for a walker, `back` metres behind: higher and tilted down the
-   * further back it is, at eye height when right on the walker.
-   * @param {{ x: number, z: number, yaw: number, pitch: number, lift?: number }} p @param {number} back
-   */
-  function camPose(p, back) {
-    // Close to a wall it stays high, and looks over the walker's head.
-    const k = Math.min(1, back / 1.1);
-    return {
-      x: p.x + Math.sin(p.yaw) * back,
-      y: (p.lift || 0) + EYE + FOLLOW.up * k,
-      z: p.z + Math.cos(p.yaw) * back,
-      pitch: p.pitch + FOLLOW.tilt * k,
-    };
-  }
   /** The shot a walker at a spot sees. @param {{ x: number, z: number, yaw: number, pitch: number }} p */
   function walkShot(p) {
-    const c = camPose(p, roomBehind(p)),
-      eye = new THREE.Vector3(c.x, c.y, c.z),
-      fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(c.pitch, p.yaw, 0, "YXZ"));
+    const eye = new THREE.Vector3(p.x, EYE, p.z),
+      fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(p.pitch, p.yaw, 0, "YXZ"));
     return shotAt(eye.clone().addScaledVector(fwd, 4), eye, WALK_FOV);
   }
-  /** How far behind the walker the camera is now: it backs off slowly, and closes in at once. */
-  let camBack = 0,
-    placedAt = 0;
   function placeWalker() {
-    const t = now(),
-      dt = Math.min(0.1, Math.max(0, t - placedAt)),
-      // On the stair the camera rides in the walker's eyes.
-      fits = climb ? 0 : roomBehind(me);
-    placedAt = t;
-    camBack = fits < camBack ? fits : camBack + (fits - camBack) * (1 - Math.exp(-dt * 4));
-    const c = camPose(me, camBack);
-    persp.position.set(c.x, c.y + Math.sin(me.bob) * 0.02, c.z);
-    persp.rotation.set(c.pitch, me.yaw, 0, "YXZ");
-    // The walker shows once the camera is far enough back to see more than the back of a head.
-    self.visible = view === "walk" && camBack > 0.9 && !menuView;
-    self.position.set(me.x, me.lift, me.z);
-    self.rotation.y = me.yaw + Math.PI;
-    const moving = Math.hypot(me.vx, me.vz) > 0.15 || Boolean(approach);
-    self.userData.stride(moving ? me.bob * 1.7 : 0);
+    persp.position.set(me.x, me.lift + EYE + Math.sin(me.bob) * 0.025, me.z);
+    persp.rotation.set(me.pitch, me.yaw, 0, "YXZ");
     persp.fov = WALK_FOV;
     persp.near = 0.05;
     persp.far = 1000;
@@ -1484,7 +1495,7 @@ export function createFloor(container, hooks) {
       return placeWalker();
     }
     const e = inOut(mvw.k),
-      c = camPose(me, camBack),
+      c = { x: me.x, y: me.lift + EYE, z: me.z, pitch: me.pitch },
       dy = Math.atan2(Math.sin(pose.yaw - me.yaw), Math.cos(pose.yaw - me.yaw));
     persp.position.set(
       c.x + (pose.x - c.x) * e,
@@ -1718,6 +1729,7 @@ export function createFloor(container, hooks) {
       }
       invalid = true;
     }
+    greetStep(gap);
     // While a film plays the browser has little time between frames: lend the surfaces some.
     if (view !== "iso") surfaces.work(3);
     if (view !== "iso") {
@@ -1805,6 +1817,20 @@ export function createFloor(container, hooks) {
     /** The café's name, for the neon sign over the door. @param {string} name */
     setBrand(name) {
       scenery.setBrand(name);
+      brandName = (name || "").trim();
+      bubble.redraw();
+    },
+    /**
+     * The visitor: the name, and whether to greet them as «خانم» or «آقا», for the host at the door.
+     * @param {{ name?: string, gender?: "male" | "female" }} g
+     */
+    setGuest(g) {
+      const name = (g.name || "").trim(),
+        gender = g.gender === "male" || g.gender === "female" ? g.gender : undefined;
+      if (name === guest.name && gender === guest.gender) return;
+      guest = { name, gender };
+      container.dataset.guest = gender || "";
+      bubble.redraw();
     },
     /** The current view: "iso", "intro", "move" (between views) or "walk". */
     view: () => view,
@@ -1859,8 +1885,11 @@ export function createFloor(container, hooks) {
             overhead: underRoof(cam),
           });
           if (e > 0.62) labels.domElement.classList.remove("hide");
+          // Through the open doors, the host greets the visitor.
+          greetFilm = g > 0.3 && g < 0.62;
         },
         done() {
+          greetFilm = false;
           landIso();
           o.done?.();
         },
@@ -1915,17 +1944,15 @@ export function createFloor(container, hooks) {
               overhead: underRoof(cam),
             });
             scenery.setDoor(smooth(0.5, 0.64, g));
-            // Through the doors, the camera catches up with the walker, who waits inside.
-            self.visible = g > 0.62;
-            self.position.set(me.x, 0, me.z);
-            self.rotation.y = me.yaw + Math.PI;
-            self.userData.stride(0);
+            // Through the doors, the host greets the newcomer.
+            greetFilm = g > 0.5;
           },
           done() {
             scenery.setDoor(1);
             showScenery({ outdoor: true, sink: 0, overhead: true });
             setAmbience(WALK_AMBIENCE);
-            camBack = roomBehind(me);
+            greetFilm = false;
+            greetUntil = now() + 7;
             placeWalker();
             labels.domElement.classList.remove("hide");
             setView("walk");
@@ -2055,7 +2082,6 @@ export function createFloor(container, hooks) {
       Object.values(shadeTex).forEach((t) => t.dispose());
       disposeGroup(roomG);
       disposeGroup(itemsG);
-      disposeGroup(self);
       controls.dispose();
       renderer.dispose();
       container.replaceChildren();
@@ -2071,6 +2097,7 @@ export function createFloor(container, hooks) {
     "zoom",
     "turn",
     "setBrand",
+    "setGuest",
     "setLocation",
   ]) {
     const method = /** @type {any} */ (api)[name];

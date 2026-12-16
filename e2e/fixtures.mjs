@@ -7,7 +7,10 @@ export { expect };
 export const GUEST = "09121110000";
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  // Whether the café page asks the visitor who they are. Off by default: this device already
+  // answered, so the question does not stand in the way of every other test.
+  askGuest: [false, { option: true }],
+  page: async ({ page, askGuest }, use) => {
     const problems = [];
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
@@ -19,10 +22,24 @@ export const test = base.extend({
         console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`),
       ),
     );
+    if (!askGuest) await knownGuest(page);
     await use(page);
     expect(problems, "the page logged errors").toEqual([]);
   },
 });
+
+/**
+ * Makes a page, or every page of a browser context, a device whose visitor already said who they
+ * are, so the café page does not ask.
+ */
+export function knownGuest(target) {
+  return target.addInitScript(() =>
+    globalThis.localStorage.setItem(
+      "mizo.guest",
+      JSON.stringify({ name: "مهمان آزمون", gender: "female" }),
+    ),
+  );
+}
 
 let cafes = 0;
 /**

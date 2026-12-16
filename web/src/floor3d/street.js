@@ -267,7 +267,7 @@ export function streetLife(room, zFront, { plain }) {
     walkers = [];
   for (let i = 0; i < count; i++) {
     const dir = i % 2 ? 1 : -1,
-      g = walker(r, mat);
+      g = walker(r, mat, { gender: r() < 0.5 ? "female" : "male" });
     g.rotation.y = (dir * Math.PI) / 2;
     g.position.z = zFront + (dir > 0 ? 1.0 : 3.55) + (r() - 0.5) * 0.25;
     group.add(g);

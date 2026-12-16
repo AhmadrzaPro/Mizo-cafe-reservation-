@@ -1,4 +1,4 @@
-import { createCafe, expect, signInOwner, test } from "./fixtures.mjs";
+import { createCafe, expect, knownGuest, signInOwner, test } from "./fixtures.mjs";
 import { faDigitsToLatin } from "./text.mjs";
 
 test("the owner signs in with a one-time code and opens every panel", async ({ page, request }) => {
@@ -38,6 +38,7 @@ test("sign out of all devices ends every session", async ({ page, browser, reque
   const cafe = await createCafe(request);
   await signInOwner(page, cafe);
   const other = await browser.newContext();
+  await knownGuest(other);
   await signInOwner(await other.newPage(), cafe);
   await page.goto(cafe.url);
   await page.getByRole("button", { name: "پنل مدیر کافه" }).first().click();

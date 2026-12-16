@@ -1,4 +1,13 @@
-import { GUEST, api, bookThroughPage, createCafe, expect, openFloor, test } from "./fixtures.mjs";
+import {
+  GUEST,
+  api,
+  bookThroughPage,
+  createCafe,
+  expect,
+  knownGuest,
+  openFloor,
+  test,
+} from "./fixtures.mjs";
 
 /** The day and time chosen on the floor's top rows. */
 async function chosen(page) {
@@ -79,8 +88,9 @@ test("a held table is refused to others until the hold runs out, then the late b
   request,
 }) => {
   // Chrome logs refused requests (409) as console errors; only those are expected here.
-  const context = await browser.newContext({ baseURL }),
-    page = await context.newPage(),
+  const context = await browser.newContext({ baseURL });
+  await knownGuest(context);
+  const page = await context.newPage(),
     problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {

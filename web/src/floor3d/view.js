@@ -12,6 +12,7 @@ import { state, store } from "../state.js";
 import { forgetHold, holdTable, releaseHold, startCountdown } from "../table-hold.js";
 import { loadEngine } from "./loader.js";
 import { TEST_LOCATION, detailText, mapLinks } from "./place.js";
+import { askGuest, recordGuest, rememberedGuest } from "../guest.js";
 import {
   DECOR,
   TAGS,
@@ -62,6 +63,10 @@ let lastBooking = null;
 /** The entrance film: "waiting" for the floor and engine, "playing", or "none". */
 let intro = "none";
 let floorLoaded = false;
+/** The visitor, once they said who they are (or chose not to). @type {import("../guest.js").Guest | null} */
+let guest = null;
+/** Whether the visitor is being asked who they are: the entrance waits for the answer. */
+let asking = false;
 
 const fullId = (t) => `branch:${store.currentCafeSlug}:${store.currentBranch}:${t.id}`;
 const dirty = () => JSON.stringify(exportLayout(layout)) !== savedJSON;
@@ -1033,11 +1038,14 @@ function beginIntro() {
   byId("floorIntroName").textContent = store.cafeProfile?.cafe?.name || "میزو";
   byId("floorIntro").hidden = false;
   app().classList.add("intro");
-  // A slow network or engine: the booking page does not wait for the film.
+  if (!asking) armIntro();
+}
+/** A slow network or engine: the booking page does not wait for the film. */
+function armIntro() {
   setTimeout(() => intro === "waiting" && endIntro(), 9000);
 }
 function rollIntro() {
-  if (intro !== "waiting" || !scene || !floorLoaded) return;
+  if (intro !== "waiting" || !scene || !floorLoaded || asking) return;
   intro = "playing";
   app().classList.add("rolling");
   scene.intro({ done: endIntro });
@@ -1124,6 +1132,7 @@ async function startScene() {
     scene.setMode(/** @type {"book" | "edit"} */ (mode));
     scene.setLayout(layout);
     scene.setBrand(store.cafeProfile?.cafe?.name || "");
+    if (guest) scene.setGuest(sceneGuest(guest));
     showLocation();
     app().dataset.view = scene.view();
     byId("floorScene").dataset.ready = "true";
@@ -1138,14 +1147,42 @@ async function startScene() {
   repaint();
 }
 
+/**
+ * Asks the visitor who they are, if this device does not know yet, then gives their figure and
+ * greeting to the scene and records the visit. @param {import("../guest.js").Guest | null} known
+ */
+async function welcomeGuest(known) {
+  const g = known || (await askGuest());
+  asking = false;
+  setGuest(g);
+  recordGuest(g, { once: true });
+  if (intro === "waiting") {
+    armIntro();
+    rollIntro();
+  }
+}
+/** The visitor as the scene takes them: no gender when they did not say. @param {import("../guest.js").Guest} g */
+const sceneGuest = (g) => (g.gender ? { name: g.name, gender: g.gender } : { name: g.name });
+/** @param {import("../guest.js").Guest} g */
+function setGuest(g) {
+  guest = g;
+  scene?.setGuest(sceneGuest(g));
+  const edit = byId("floorGuestEdit");
+  edit.textContent = g.name || "معرفی خودم";
+}
+
 /** Shows the floor for a café and loads everything it needs. */
 export async function startFloor() {
   app().hidden = false;
   state.guests = Math.min(state.guests || 2, store.cafeSettings.maxPartySize || 20);
   if (!state.date) state.date = days()[0].date;
+  // A visitor not yet asked is asked first; the entrance plays once they answer.
+  const known = rememberedGuest();
+  if (mode === "book" && !known) asking = true;
   if (mode === "book" && intro === "none" && wantIntro()) beginIntro();
   repaint();
   startScene();
+  if (mode === "book") welcomeGuest(known);
   await loadFloor();
   floorLoaded = true;
   rollIntro();
@@ -1207,6 +1244,11 @@ export function wireFloor() {
   byId("floorMenuRight").onclick = () => scene?.menuColumn(-1);
   byId("floorMenuLeft").onclick = () => scene?.menuColumn(1);
   byId("floorMapOpen").onclick = () => scene?.map(true);
+  byId("floorGuestEdit").onclick = async () => {
+    const g = await askGuest(guest);
+    setGuest(g);
+    recordGuest(g);
+  };
   byId("floorMapClose").onclick = () => scene?.menu(false);
   byId("floorDays").onclick = (e) => {
     const b = /** @type {HTMLElement} */ (e.target).closest("[data-d]");
