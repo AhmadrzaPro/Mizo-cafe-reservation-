@@ -15,6 +15,22 @@ export function bookingTimeError(date, time, duration, rules, operational = fals
     return "outside_hours";
   return null;
 }
+/**
+ * Whether a table is in service for bookings on a date. «نظافت» (dirty) and «غیرفعال» (inactive)
+ * are set from the staff dashboard for what is happening now, so they keep a table out of
+ * today's bookings only; to take a table out for longer, it is made non-reservable on the map.
+ * SQL callers use IN_SERVICE with the binds from inServiceBinds(date).
+ * @param {{ operational_status?: string | null }} table
+ * @param {string} date
+ */
+export function inService(table, date) {
+  return (
+    !table.operational_status || table.operational_status === "available" || date > tehranNow().date
+  );
+}
+export const IN_SERVICE = "(t.operational_status='available' OR ?>?)";
+/** @param {string} date */
+export const inServiceBinds = (date) => [date, tehranNow().date];
 export async function availableTables(db, date, time, settings, tables) {
   const start = `${date}T${time}`,
     end = timeAt(date, minutes(time) + settings.reservationDuration + settings.bufferMinutes);
@@ -26,9 +42,7 @@ export async function availableTables(db, date, time, settings, tables) {
     .bind(end, start, isoInstant(), end, start)
     .all();
   const busy = new Set((result.results || []).map((r) => r.table_id));
-  return tables.filter(
-    (t) => !busy.has(t.id) && (!t.operational_status || t.operational_status === "available"),
-  );
+  return tables.filter((t) => !busy.has(t.id) && inService(t, date));
 }
 export async function availability(db, branch, date, partySize, settings) {
   const rules = await dayRules(db, branch, date);
@@ -38,9 +52,9 @@ export async function availability(db, branch, date, partySize, settings) {
       : "indoor",
     result = await db
       .prepare(
-        "SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND t.operational_status='available' AND (?='both' OR a.kind=?) ORDER BY t.name",
+        `SELECT t.id,t.name,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND t.reservable=1 AND ${IN_SERVICE} AND (?='both' OR a.kind=?) ORDER BY t.name`,
       )
-      .bind(branch.id, mode, mode)
+      .bind(branch.id, ...inServiceBinds(date), mode, mode)
       .all(),
     tables = result.results || [],
     span = openSpan(rules),

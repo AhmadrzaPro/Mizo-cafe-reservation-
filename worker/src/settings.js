@@ -1,5 +1,5 @@
 import { defaultHours } from "./setup.js";
-import { minutes, validDate, validTime } from "./util/dates.js";
+import { minutes, tehranNow, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
 export const defaultSettings = {
   reservationsEnabled: true,
@@ -150,11 +150,13 @@ export async function readSchedule(db, branch) {
           "SELECT weekday,open_time,close_time,closed FROM operating_hours WHERE branch_id=? ORDER BY weekday",
         )
         .bind(branch.id),
+      // Each closure with the bookings still to come inside it, which the closure does not
+      // cancel: staff are told to call those guests.
       db
         .prepare(
-          "SELECT id,start_date,end_date,reason FROM closures WHERE branch_id=? ORDER BY start_date DESC LIMIT 50",
+          "SELECT c.id,c.start_date,c.end_date,c.reason,COUNT(r.id) AS bookings FROM closures c LEFT JOIN reservations r ON r.branch_id=c.branch_id AND r.status IN ('pending','confirmed') AND r.reserved_at>=c.start_date AND r.reserved_at<c.end_date||'T24' AND r.reserved_at>? WHERE c.branch_id=? GROUP BY c.id ORDER BY c.start_date DESC LIMIT 50",
         )
-        .bind(branch.id),
+        .bind(tehranNow().key, branch.id),
     ]),
     rows = hoursResult.results || [],
     byDay = new Map(
@@ -175,6 +177,7 @@ export async function readSchedule(db, branch) {
       startDate: r.start_date,
       endDate: r.end_date,
       reason: r.reason,
+      bookings: Number(r.bookings) || 0,
     })),
   };
 }

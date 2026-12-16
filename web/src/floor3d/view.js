@@ -103,9 +103,17 @@ const slots = () => state.availability?.slots || [];
 const slotAt = (time) => slots().find((s) => s.time === time);
 const freeAt = (t, time) => Boolean(slotAt(time)?.tableIds.includes(fullId(t)));
 const suits = (t) => fits(layout, t, party(), zone);
+/**
+ * Closed to bookings on the chosen day: not reservable, or set «نظافت»/«غیرفعال» on the staff
+ * dashboard, which holds for today only.
+ * @param {Item} t
+ */
+const closedOn = (t) =>
+  t.reservable === false ||
+  ((t.operationalStatus || "available") !== "available" && state.date <= tehranClientNow().date);
 /** @param {Item} t */
 function stateOf(t) {
-  if (t.reservable === false || (t.operationalStatus || "available") !== "available") return "off";
+  if (closedOn(t)) return "off";
   if (!suits(t)) return "off";
   return freeAt(t, state.time) ? "free" : "busy";
 }
@@ -346,7 +354,7 @@ function tablePanel(t) {
     zn = zoneOf(layout, t),
     tooSmall = seats < party(),
     tooBig = seats > party() + 3,
-    closedTable = t.reservable === false || (t.operationalStatus || "available") !== "available",
+    closedTable = closedOn(t),
     isFree = freeAt(t, state.time) && !closedTable,
     alts = tables()
       .filter((o) => o !== t && stateOf(o) === "free")

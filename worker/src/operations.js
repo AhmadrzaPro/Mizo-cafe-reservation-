@@ -1,5 +1,12 @@
 import { hasPermission, permissionsFor } from "./auth/session.js";
-import { availableTables, bookingTimeError, lockTimes } from "./availability.js";
+import {
+  IN_SERVICE,
+  availableTables,
+  bookingTimeError,
+  inService,
+  inServiceBinds,
+  lockTimes,
+} from "./availability.js";
 import { reply } from "./http.js";
 import { awardLoyaltyVisit } from "./loyalty.js";
 import { dayRules, openSpan } from "./settings.js";
@@ -69,7 +76,8 @@ export async function readOperations(db, branch, date, session, viewTime, settin
         : [],
     );
   const tables = tableRows.map((table) => {
-    let liveStatus = table.operational_status || "available",
+    // «نظافت» and «غیرفعال» are today's; on another day the table is as booked.
+    let liveStatus = inService(table, date) ? "available" : table.operational_status,
       reservation = /** @type {(typeof overlapping)[number] | null} */ (null);
     const canQuickLock = Boolean(
       table.reservable && liveStatus === "available" && freeIds.has(table.id),
@@ -129,7 +137,7 @@ export async function readOperations(db, branch, date, session, viewTime, settin
     ),
     occupied = tables.filter((t) => t.liveStatus === "occupied"),
     totalCapacity = tables
-      .filter((t) => t.reservable && t.manualStatus !== "inactive")
+      .filter((t) => t.reservable && t.liveStatus !== "inactive")
       .reduce((s, t) => s + t.capacity, 0),
     usedCapacity = occupied.reduce((s, t) => s + t.capacity, 0),
     next =
@@ -252,11 +260,14 @@ export async function updateOperationalReservation(db, branch, code, body, setti
   if (moving && !["cancelled", "completed", "no_show"].includes(status)) {
     const blocked = await db
       .prepare(
-        "SELECT t.id FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE t.id IN (" +
-          marks +
-          ") AND (t.operational_status!='available' OR (?!='both' AND a.kind!=?))",
+        `SELECT t.id FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE t.id IN (${marks}) AND (NOT ${IN_SERVICE} OR (?!='both' AND a.kind!=?))`,
       )
-      .bind(...tableIds, branch.space_mode || "indoor", branch.space_mode || "indoor")
+      .bind(
+        ...tableIds,
+        ...inServiceBinds(date),
+        branch.space_mode || "indoor",
+        branch.space_mode || "indoor",
+      )
       .all();
     if (blocked.results?.length) return reply({ error: "table_unavailable" }, 409);
   }

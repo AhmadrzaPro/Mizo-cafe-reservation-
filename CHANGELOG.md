@@ -95,6 +95,8 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - The staff list of a day left out a booking at 23:59.
 - Customers could cancel a booking from the tracking page after its time had passed; staff decide then.
 - A walk-in or a booking made less than the reminder time ahead got a reminder SMS straight after its confirmation, and a reminder could go to a guest who had already arrived.
+- A table set «نظافت» or «غیرفعال» on the dashboard was closed to bookings on every future day too, until someone set it back; now it is closed for today only. Its card on the dashboard says so.
+- Adding a closure over days that already had bookings gave no sign of them. The schedule now shows, for each closure, how many bookings fall inside it, and saving says to call those guests.
 - A booking whose deposit was overdue could still block a table hold or a staff booking until the floor was reloaded.
 
 - Tables too big for the party no longer turn see-through on the floor plan: they stay solid, with a grey ring and a dimmed label.

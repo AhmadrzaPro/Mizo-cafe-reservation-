@@ -1,7 +1,7 @@
 import { scheduleUrl } from "./api.js";
 import { fetchAvailability } from "./booking.js";
 import { byId, html, setHtml, required } from "./dom.js";
-import { formatPersianDate, isoValue, setJalaliInput } from "./format.js";
+import { faDigits, formatPersianDate, isoValue, setJalaliInput } from "./format.js";
 import { store } from "./state.js";
 
 export const weekNames = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
@@ -62,7 +62,13 @@ export function renderSchedule() {
       item,
       html`<span
           >${formatPersianDate(c.startDate)} تا
-          ${formatPersianDate(c.endDate)}${c.reason && ` · ${c.reason}`}</span
+          ${formatPersianDate(c.endDate)}${c.reason && ` · ${c.reason}`}${
+            (c.bookings || 0) > 0 &&
+            html`<b class="closure-warn"
+              >${faDigits(c.bookings)} رزرو فعال در این روزهاست و لغو نمی‌شود؛ با مهمان‌ها تماس
+              بگیرید.</b
+            >`
+          }</span
         ><button type="button">حذف</button>`,
     );
     required("button", item).onclick = () => {
@@ -120,7 +126,10 @@ export function wireSchedule() {
       store.cafeSchedule = data;
       renderSchedule();
       await fetchAvailability();
-      status.textContent = "تقویم شعبه ذخیره شد.";
+      const affected = data.closures.reduce((n, c) => n + (c.bookings || 0), 0);
+      status.textContent = affected
+        ? `تقویم شعبه ذخیره شد. ${faDigits(affected)} رزرو فعال در روزهای تعطیل هست؛ با مهمان‌ها تماس بگیرید.`
+        : "تقویم شعبه ذخیره شد.";
     } catch (err) {
       status.textContent = err.message;
     } finally {

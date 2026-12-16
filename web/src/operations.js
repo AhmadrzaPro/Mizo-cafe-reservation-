@@ -197,7 +197,32 @@ export function openTablePopover(event, table) {
     html`<b>${table.name}</b
       ><small
         >${table.reservation ? `${table.reservation.customerName ? table.reservation.customerName + " · " : ""}ساعت ${faDigits(table.reservation.time)}` : "بدون رزرو فعال"}</small
-      >${canRelease && html`<button class="quick-release">آزادکردن میز</button>`}${canEdit ? html`<div><button data-status="available" class="${table.manualStatus === "available" ? "active" : ""}">آماده</button><button data-status="dirty" class="${table.manualStatus === "dirty" ? "active" : ""}">نظافت</button><button data-status="inactive" class="${table.manualStatus === "inactive" ? "active" : ""}">غیرفعال</button></div>` : html`<p>دسترسی شما فقط برای مشاهده است.</p>`}`,
+      >${canRelease && html`<button class="quick-release">آزادکردن میز</button>`}${
+        canEdit
+          ? html`<div>
+                <button
+                  data-status="available"
+                  class="${table.manualStatus === "available" ? "active" : ""}"
+                >
+                  آماده</button
+                ><button
+                  data-status="dirty"
+                  class="${table.manualStatus === "dirty" ? "active" : ""}"
+                >
+                  نظافت</button
+                ><button
+                  data-status="inactive"
+                  class="${table.manualStatus === "inactive" ? "active" : ""}"
+                >
+                  غیرفعال
+                </button>
+              </div>
+              <small class="status-note"
+                >«نظافت» و «غیرفعال» فقط رزروهای امروز را می‌بندند؛ برای مدت بیشتر، رزرو آنلاین میز
+                را در ویرایشگر نقشه خاموش کنید.</small
+              >`
+          : html`<p>دسترسی شما فقط برای مشاهده است.</p>`
+      }`,
   );
   const floor = byId("opsMapViewport"),
     rect = floor.getBoundingClientRect();
@@ -269,7 +294,7 @@ export function fillOpsTables(selected = "") {
   const select = byId("opsTableSelect");
   setHtml(select, html`<option value="">انتخاب میز</option>`);
   (store.opsData?.tables || [])
-    .filter((t) => t.reservable && t.manualStatus !== "inactive")
+    .filter((t) => t.reservable && t.liveStatus !== "inactive")
     .forEach((t) => {
       const option = document.createElement("option");
       option.value = t.id;

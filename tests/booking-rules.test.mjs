@@ -177,3 +177,30 @@ test("no reminder SMS for a booking already inside its reminder window, or a gue
   await f.call(`${cafe.base}/availability?date=${DATE}&party_size=2`);
   assert.deepEqual(reminders(), [{ code: later.data.trackingCode, status: "queued" }]);
 });
+
+test("a closure over bookings still to come counts them, and leaves them for staff to call", async () => {
+  const { f, cafe, owner, book } = await setup();
+  assert.equal((await book()).status, 201);
+  assert.equal((await book({ date: NEXT, time: "18:00" })).status, 201);
+  const cancelled = await book({ time: "15:00" });
+  await f.setStatus(cafe, owner, cancelled.data.trackingCode, "cancelled");
+  const { hours } = (await f.call(`${cafe.base}/schedule`)).data;
+  const saved = await f.call(`${cafe.base}/schedule`, {
+    method: "PUT",
+    cookie: owner,
+    body: {
+      hours,
+      closures: [
+        { startDate: DATE, endDate: NEXT, reason: "تعمیرات" },
+        { startDate: "2090-04-01", endDate: "2090-04-01", reason: "" },
+      ],
+    },
+  });
+  assert.equal(saved.status, 200);
+  const counts = Object.fromEntries(saved.data.closures.map((c) => [c.startDate, c.bookings]));
+  assert.deepEqual(counts, { [DATE]: 2, "2090-04-01": 0 });
+  const kept = f.DB.raw
+    .prepare("SELECT COUNT(*) AS n FROM reservations WHERE status='confirmed'")
+    .get();
+  assert.equal(kept.n, 2);
+});

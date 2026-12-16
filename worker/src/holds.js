@@ -3,7 +3,7 @@
 // reservations in the same statement, so two customers can never hold the same table at once. The
 // database trigger `reservation_table_held` stops anyone else from booking a held table; the
 // holder's own booking removes the hold in the same transaction (see createReservation).
-import { bookingTimeError } from "./availability.js";
+import { IN_SERVICE, bookingTimeError, inServiceBinds } from "./availability.js";
 import { reply } from "./http.js";
 import { onlineBookingPaused } from "./subscription.js";
 import { dayRules } from "./settings.js";
@@ -52,12 +52,18 @@ export async function createHold(env, branch, body, settings, clientKey) {
       },
       409,
     );
-  // The same tables a booking may use: this branch, reservable, in service, in a shown area.
+  // The same tables a booking may use: this branch, reservable, in service that day, in a shown area.
   const table = await db
     .prepare(
-      "SELECT t.id,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE t.id=? AND a.branch_id=? AND t.reservable=1 AND t.operational_status='available' AND (?='both' OR a.kind=?)",
+      `SELECT t.id,t.capacity FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE t.id=? AND a.branch_id=? AND t.reservable=1 AND ${IN_SERVICE} AND (?='both' OR a.kind=?)`,
     )
-    .bind(tableId, branch.id, branch.space_mode || "indoor", branch.space_mode || "indoor")
+    .bind(
+      tableId,
+      branch.id,
+      ...inServiceBinds(date),
+      branch.space_mode || "indoor",
+      branch.space_mode || "indoor",
+    )
     .first();
   if (!table) return reply({ error: "invalid_table", message: "میز انتخاب‌شده معتبر نیست." }, 400);
   if (Number(table.capacity) < partySize)

@@ -35,6 +35,8 @@ The build (`scripts/build.sh`):
 - Dates, opening hours, closures, table status are checked on the server. Moving a reservation onto a taken interval keeps it where it was.
 - A closing time at or before the opening time is after midnight (`openSpan()` in `settings.js`): 16:00 to 01:00 takes bookings starting from 16:00 until 23:30 with 90-minute bookings, all starting before midnight. The staff dashboard shows last night's late bookings on the tables they still hold after midnight, but lists and counts only the day's own.
 - Customers can cancel from the tracking page until the booking's time; from then on staff mark it arrived or no-show. A deposit overdue is cancelled before any booking, hold or dashboard reads the tables, so it never keeps a table past its deadline.
+- «نظافت» and «غیرفعال», set on a table from the staff dashboard, keep it out of the day's bookings only (`inService()` in `availability.js`); a table out for longer is made non-reservable in the floor editor.
+- A closure does not cancel the bookings already inside it: the schedule counts them for each closure, and staff call those guests.
 - A reminder SMS is queued only if its time is still ahead (a booking inside the reminder window, or a walk-in, has just had its confirmation), and is sent only for bookings still pending or confirmed and still to come.
 - Payment, cancellation and refund are conditional writes: a cancelled reservation cannot be paid, and a repeated payment or refund request records nothing twice.
 - The owner reviews a floor map before it is published. A table with reservations cannot be deleted.
