@@ -90,6 +90,13 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Fixed
 
+- A café closing at or after midnight (for example 16:00 to 01:00) showed no bookable times at all; it now takes bookings until it closes, and the schedule marks such days «بسته‌شدن بعد از نیمه‌شب». The schedule lists the week from Saturday.
+- After midnight the staff dashboard shows a table taken by last night's late booking as occupied.
+- The staff list of a day left out a booking at 23:59.
+- Customers could cancel a booking from the tracking page after its time had passed; staff decide then.
+- A walk-in or a booking made less than the reminder time ahead got a reminder SMS straight after its confirmation, and a reminder could go to a guest who had already arrived.
+- A booking whose deposit was overdue could still block a table hold or a staff booking until the floor was reloaded.
+
 - Tables too big for the party no longer turn see-through on the floor plan: they stay solid, with a grey ring and a dimmed label.
 - The SaaS console trusted an identity header that any client could send.
 - Handler failures that escaped error handling.

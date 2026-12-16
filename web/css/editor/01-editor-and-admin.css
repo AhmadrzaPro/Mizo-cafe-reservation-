@@ -402,6 +402,15 @@
 .hour-row b {
   font-size: 0.76rem;
 }
+.hour-row b .next-day {
+  display: block;
+  color: #a0663a;
+  font-size: 0.62rem;
+  font-weight: 500;
+}
+.hour-row b .next-day[hidden] {
+  display: none;
+}
 .hour-row label {
   font-size: 0.68rem;
   color: #7d726a;

@@ -311,6 +311,15 @@ export function publicReservation(row) {
 export async function cancelReservation(db, row, code, mobile) {
   if (!["pending", "confirmed"].includes(row.status))
     return reply({ error: "cannot_cancel", message: "این رزرو قابل لغو نیست." }, 409);
+  // Once its time has come the café decides (arrived or no-show); the customer can no longer cancel.
+  if (row.reserved_at <= tehranNow().key)
+    return reply(
+      {
+        error: "reservation_started",
+        message: "زمان این رزرو رسیده یا گذشته است؛ برای تغییر با کافه تماس بگیرید.",
+      },
+      409,
+    );
   const result = await db.batch([
     db
       .prepare(

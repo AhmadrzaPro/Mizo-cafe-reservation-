@@ -1,5 +1,5 @@
 import { defaultHours } from "./setup.js";
-import { validDate, validTime } from "./util/dates.js";
+import { minutes, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
 export const defaultSettings = {
   reservationsEnabled: true,
@@ -218,6 +218,17 @@ export async function writeSchedule(db, branch, body) {
   }
   await db.batch(statements);
   return readSchedule(db, branch);
+}
+/**
+ * A day's opening hours as minutes from that day's midnight. A closing time at or before the
+ * opening time is past midnight (16:00 to 01:00 closes at 25:00), so a late café still takes
+ * bookings until it closes; bookings start on the day itself, before midnight.
+ * @param {{ openTime: string, closeTime: string }} rules
+ */
+export function openSpan(rules) {
+  const open = minutes(rules.openTime),
+    close = minutes(rules.closeTime);
+  return { open, close: close <= open ? close + 1440 : close, lastStart: 1439 };
 }
 export async function dayRules(db, branch, date) {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay(),

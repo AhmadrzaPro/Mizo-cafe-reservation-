@@ -2,8 +2,8 @@ import { hasPermission, permissionsFor } from "./auth/session.js";
 import { availableTables, bookingTimeError, lockTimes } from "./availability.js";
 import { reply } from "./http.js";
 import { awardLoyaltyVisit } from "./loyalty.js";
-import { dayRules } from "./settings.js";
-import { minutes, tehranInstant, tehranNow, validDate, validTime } from "./util/dates.js";
+import { dayRules, openSpan } from "./settings.js";
+import { minutes, tehranInstant, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
 import { normalizeMobile } from "./util/mobile.js";
 export function operationalReservation(row) {
@@ -32,9 +32,10 @@ export async function readOperations(db, branch, date, session, viewTime, settin
   const [reservationsResult, tablesResult, waitlistResult] = await db.batch([
     db
       .prepare(
-        "SELECT r.*,GROUP_CONCAT(t.id,'|') AS table_ids,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.branch_id=? AND r.reserved_at>=? AND r.reserved_at<? GROUP BY r.id ORDER BY r.reserved_at",
+        "SELECT r.*,GROUP_CONCAT(t.id,'|') AS table_ids,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.branch_id=? AND r.reserved_at>=? AND r.reserved_at<? AND datetime(r.reserved_at,'+'||r.duration_minutes||' minutes')>datetime(?) GROUP BY r.id ORDER BY r.reserved_at",
       )
-      .bind(branch.id, `${date}T00:00`, `${date}T23:59`),
+      // The day's reservations, and last night's that run past midnight into it.
+      .bind(branch.id, timeAt(date, -1440), `${date}T24`, `${date}T00:00`),
     db
       .prepare(
         "SELECT t.id,t.name,t.capacity,t.shape,t.position_x,t.position_y,t.reservable,t.operational_status,a.id AS area_id,a.name AS area_name,a.width AS area_width,a.height AS area_height FROM cafe_tables t JOIN areas a ON a.id=t.area_id WHERE a.branch_id=? AND (?='both' OR a.kind=?) ORDER BY a.sort_order,t.name",
@@ -46,18 +47,22 @@ export async function readOperations(db, branch, date, session, viewTime, settin
       )
       .bind(branch.id),
   ]);
-  const reservations = (reservationsResult.results || []).map(operationalReservation),
+  // Last night's late bookings only show on the tables they still hold; the list, the counts and
+  // the next booking are the day's own.
+  const overlapping = (reservationsResult.results || []).map(operationalReservation),
+    reservations = overlapping.filter((r) => r.date === date),
     now = tehranNow(),
     selectedTime = validTime(viewTime) ? viewTime : date === now.date ? now.time : "12:00",
     viewKey = `${date}T${selectedTime}`,
     viewMinute = minutes(selectedTime),
     tableRows = tablesResult.results || [],
     rules = await dayRules(db, branch, date),
+    span = openSpan(rules),
     withinHours =
       viewKey >= now.key &&
       !rules.closed &&
-      viewMinute >= minutes(rules.openTime) &&
-      viewMinute + settings.reservationDuration <= minutes(rules.closeTime),
+      viewMinute >= span.open &&
+      viewMinute + settings.reservationDuration <= span.close,
     freeIds = new Set(
       withinHours
         ? (await availableTables(db, date, selectedTime, settings, tableRows)).map((t) => t.id)
@@ -65,22 +70,25 @@ export async function readOperations(db, branch, date, session, viewTime, settin
     );
   const tables = tableRows.map((table) => {
     let liveStatus = table.operational_status || "available",
-      reservation = /** @type {(typeof reservations)[number] | null} */ (null);
+      reservation = /** @type {(typeof overlapping)[number] | null} */ (null);
     const canQuickLock = Boolean(
       table.reservable && liveStatus === "available" && freeIds.has(table.id),
     );
     if (!["dirty", "inactive"].includes(liveStatus)) {
-      const active = reservations.filter(
+      const active = overlapping.filter(
           (r) =>
             r.tableIds.includes(table.id) &&
             !["cancelled", "completed", "no_show"].includes(r.status),
         ),
+        // Minutes from this day's midnight: last night's late bookings start before it.
+        startOf = (/** @type {{ date: string, time: string }} */ r) =>
+          minutes(r.time) - (r.date < date ? 1440 : 0),
         match = active.find((r) => {
-          const start = minutes(r.time);
+          const start = startOf(r);
           return viewMinute >= start && viewMinute < start + r.durationMinutes;
         }),
         future = active
-          .filter((r) => minutes(r.time) > viewMinute)
+          .filter((r) => startOf(r) > viewMinute)
           .sort((a, b) => a.time.localeCompare(b.time))[0];
       if (match) {
         reservation = match;

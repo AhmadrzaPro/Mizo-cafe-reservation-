@@ -1,4 +1,4 @@
-import { dayRules } from "./settings.js";
+import { dayRules, openSpan } from "./settings.js";
 import { isoInstant, minutes, pad, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 // Locks retain their audit role; exact overlap is enforced by database triggers.
 export function lockTimes(date, time) {
@@ -10,11 +10,8 @@ export function bookingTimeError(date, time, duration, rules, operational = fals
     key = `${date}T${time}`;
   // Walk-ins may use the current minute, never an earlier minute.
   if (key < now.key || (!operational && key === now.key)) return "past_booking";
-  if (
-    rules.closed ||
-    minutes(time) < minutes(rules.openTime) ||
-    minutes(time) + duration > minutes(rules.closeTime)
-  )
+  const span = openSpan(rules);
+  if (rules.closed || minutes(time) < span.open || minutes(time) + duration > span.close)
     return "outside_hours";
   return null;
 }
@@ -46,8 +43,9 @@ export async function availability(db, branch, date, partySize, settings) {
       .bind(branch.id, mode, mode)
       .all(),
     tables = result.results || [],
-    start = minutes(rules.openTime),
-    latest = minutes(rules.closeTime) - settings.reservationDuration,
+    span = openSpan(rules),
+    start = span.open,
+    latest = Math.min(span.close - settings.reservationDuration, span.lastStart),
     slots = [];
   for (let value = start; value <= latest; value += settings.slotInterval) {
     const time = `${pad(Math.floor(value / 60))}:${pad(value % 60)}`,
