@@ -18,7 +18,10 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 | `ZARINPAL_SANDBOX` | off | `true` uses `sandbox.zarinpal.com`. |
 | `SUBSCRIPTION_CARD_NUMBER` | — | The platform's 16-digit card, shown to café owners paying their subscription. |
 | `SUBSCRIPTION_CARD_HOLDER` | — | The card holder's name shown beside it. |
-| `SAAS_ADMIN_AUTH` | — | `oai-header` opens the SaaS console. See [SaaS console](#saas-console). |
+| `SUBSCRIPTION_BRANCH_PRICE_RIALS` | `4900000` | Monthly subscription price of one active branch, in rials (4,900,000 rials = 490,000 toman). |
+| `SUBSCRIPTION_TRIAL_DAYS` | `14` | Free trial of a new café, in days (1 to 365). |
+| `SAAS_OWNER_MOBILE` | — | The platform owner's mobile: the SaaS console signs in with a code sent to it. See [SaaS console](#saas-console). |
+| `SAAS_ADMIN_AUTH` | — | `oai-header` lets the host sign the platform owner in instead. See [SaaS console](#saas-console). |
 | `CLIENT_IP_HEADER` | `CF-Connecting-IP` | The request header holding the client IP. See [Client IP](#client-ip). |
 | `RATE_LIMIT_…`, `MAX_…`, `SMS_DAILY_CAP_PER_CAFE` | see below | [Abuse protection](#abuse-protection) limits. |
 
@@ -38,7 +41,12 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 
 ## SaaS console
 
-`/saas-admin` and `/api/saas/…` identify the platform owner by the `oai-authenticated-user-id` header; the first such user becomes the owner. That header is trusted only with `SAAS_ADMIN_AUTH=oai-header`. Set it only on a host that authenticates users and sets the header itself (Sites). Anywhere else, such as plain Cloudflare Workers, leave it unset: the console answers `403`, because any client could send the header.
+The platform owner's console is at `/saas-admin`. It signs in one of two ways:
+
+- **By SMS (any host, such as Cloudflare Workers).** Set `SAAS_OWNER_MOBILE` to the platform owner's mobile. The console asks for that number and sends it a one-time code through Kavenegar, like staff sign-in (in demo mode the code is shown on screen). The session lasts 12 hours; changing `SAAS_OWNER_MOBILE` ends the previous number's sessions. Any other number is refused.
+- **By the host (Sites).** With `SAAS_ADMIN_AUTH=oai-header`, the console identifies the platform owner by the `oai-authenticated-user-id` header; the first such user becomes the owner. Set it only on a host that authenticates users and sets the header itself: elsewhere any client could send the header.
+
+With neither set, `/saas-admin` answers `403` and the console API is closed.
 
 ## Abuse protection
 

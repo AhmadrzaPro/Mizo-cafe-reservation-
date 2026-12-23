@@ -42,7 +42,9 @@ Set `ZARINPAL_SANDBOX=true`, enable deposits for a branch, then book and pay end
 
 Every café pays a monthly subscription to the platform: active branches × the per-branch price. Set `SUBSCRIPTION_CARD_NUMBER` (16 digits, Luhn-checked) and optionally `SUBSCRIPTION_CARD_HOLDER`.
 
-The subscription is required. A new café starts a 14-day trial at setup. Owners cannot switch it off; to make a café free, switch its subscription off in the SaaS console, or set it active without an end date.
+The price per active branch is `SUBSCRIPTION_BRANCH_PRICE_RIALS` (default 4,900,000 rials, 490,000 toman). The platform owner reviews transfers in the SaaS console (`/saas-admin`), signed in by SMS to `SAAS_OWNER_MOBILE` (see [configuration.md](configuration.md#saas-console)).
+
+The subscription is required. A new café starts a trial at setup, of `SUBSCRIPTION_TRIAL_DAYS` (default 14). Owners cannot switch it off; to make a café free, switch its subscription off in the SaaS console, or set it active without an end date.
 
 1. **Paying.** The owner's subscription dialog shows the card and one month's fee. The owner transfers it and reports the bank reference (and optionally the card's last 4 digits). Only one transfer per café can wait for review at a time.
 2. **Reviewing.** The SaaS console lists transfers awaiting review, and flags a bank reference used more than once.
@@ -51,7 +53,7 @@ The subscription is required. A new café starts a 14-day trial at setup. Owners
 
 ### When a period ends unpaid
 
-A trial (14 days) or paid period (30 days) that ends unpaid makes the subscription `past_due` at once, and adds an "expired" entry to the café's history.
+A trial (14 days by default) or paid period (30 days) that ends unpaid makes the subscription `past_due` at once, and adds an "expired" entry to the café's history.
 
 - **Grace, 3 days:** the owner's panel shows a warning with the grace end date and a "Pay subscription" button. Booking stays open.
 - **After the grace:** public online booking pauses. The booking page says booking is temporarily paused, and `POST …/reservations` returns `409 online_booking_paused`. The staff panel, existing reservations, tracking, and phone and walk-in bookings keep working.

@@ -149,6 +149,7 @@ export async function logoutEverywhere(db, session) {
 export async function cleanupAuth(db, now = Date.now()) {
   await db.batch([
     db.prepare("DELETE FROM staff_sessions WHERE expires_at<=?").bind(isoInstant(now)),
+    db.prepare("DELETE FROM saas_sessions WHERE expires_at<=?").bind(isoInstant(now)),
     db.prepare("DELETE FROM otp_challenges WHERE expires_at<=?").bind(isoInstant(now - 86400000)),
   ]);
 }

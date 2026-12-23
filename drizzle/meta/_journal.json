@@ -169,6 +169,13 @@
       "when": 1794355200000,
       "tag": "0023_cafe_visitors",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1794441600000,
+      "tag": "0024_saas_sessions",
+      "breakpoints": true
     }
   ]
 }

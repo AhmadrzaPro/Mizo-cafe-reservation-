@@ -26,7 +26,7 @@ Set secrets one by one, for example:
 npx wrangler secret put KAVENEGAR_API_KEY
 ```
 
-See [configuration.md](configuration.md) for every variable. Leave `SAAS_ADMIN_AUTH` unset on plain Workers.
+See [configuration.md](configuration.md) for every variable. Set `SAAS_OWNER_MOBILE` to your mobile to sign in to the SaaS console (`/saas-admin`) with a code by SMS, and leave `SAAS_ADMIN_AUTH` unset on plain Workers.
 
 Wrangler records applied migrations in the `d1_migrations` table. For a database whose migrations were applied by another tool, record those files there first, or `migrations apply` will run them again.
 

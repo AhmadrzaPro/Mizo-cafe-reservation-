@@ -13,9 +13,22 @@
 <body>
   <header class="console-header">
     <div class="console-brand"><span>م</span><div><b>میزو</b><small>کنسول مالک پلتفرم</small></div></div>
-    <button id="refreshSaas" type="button">↻ تازه‌سازی</button>
+    <div class="console-actions" id="saasActions" hidden><button id="refreshSaas" type="button">↻ تازه‌سازی</button><button id="saasLogout" type="button">خروج</button></div>
   </header>
   <main>
+    <section class="saas-signin" id="saasSignIn" hidden>
+      <span>کنسول مالک پلتفرم</span>
+      <h1>ورود به کنسول میزو</h1>
+      <p id="saasSignInHint">شماره موبایل مدیر پلتفرم را وارد کنید تا کد ورود برایتان پیامک شود.</p>
+      <form id="saasSignInForm">
+        <label>شماره موبایل<input id="saasMobile" inputmode="tel" autocomplete="tel" maxlength="14" placeholder="۰۹۱۲۱۲۳۴۵۶۷" required></label>
+        <label id="saasCodeRow" hidden>کد ورود<input id="saasCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد ۶ رقمی"></label>
+        <p class="saas-demo-code" id="saasDemoCode" hidden></p>
+        <button type="submit" id="saasSignInButton">دریافت کد ورود</button>
+      </form>
+      <p class="form-error" id="saasSignInError" role="alert"></p>
+    </section>
+    <div id="saasConsole" hidden>
     <section class="console-title"><span>مدیریت SaaS</span><h1>کافه‌ها و اشتراک‌ها</h1><p>این فضای داخلی فقط برای مدیریت مشتریان، وضعیت اشتراک و درآمد میزو است.</p></section>
     <section class="saas-kpis" aria-label="نمای کلی کسب‌وکار">
       <article><span>کل کافه‌ها</span><strong id="saasCafeCount">—</strong></article>
@@ -27,6 +40,7 @@
     <section class="saas-payments" id="saasPayments" hidden><div class="section-head"><div><span>پرداخت اشتراک</span><h2>کارت به کارت در انتظار تأیید</h2></div><small>پیش از تأیید، واریز را در حساب بانکی پیدا کنید.</small></div><div id="saasPaymentList" class="saas-payment-list"></div></section>
     <section class="customers"><div class="section-head"><div><span>مشتریان میزو</span><h2>مدیریت حساب کافه‌ها</h2></div><small id="saasUnitPrice"></small></div><div id="saasCafeList" class="saas-cafe-list"><div class="loading">در حال دریافت اطلاعات…</div></div></section>
     <p id="saasError" class="form-error" role="alert"></p>
+    </div>
   </main>
   <script src="/saas-admin.js" defer></script>
 </body>

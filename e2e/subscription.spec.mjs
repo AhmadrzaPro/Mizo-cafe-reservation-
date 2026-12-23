@@ -1,4 +1,5 @@
 import { createCafe, expect, signInOwner, test } from "./fixtures.mjs";
+import { faDigitsToLatin } from "./text.mjs";
 
 test("a café pays its subscription card to card and the platform owner approves it", async ({
   page,
@@ -81,5 +82,40 @@ test("the platform console lists cafés as text, shows the price and saves a caf
   await expect(
     saas.locator(".saas-cafe-row", { hasText: cafe.name }).locator(".saas-status"),
   ).toHaveValue("active");
+  await console.close();
+});
+
+test("on a host without sign-in headers, the platform owner signs in to the console by SMS", async ({
+  browser,
+  request,
+}) => {
+  const cafe = await createCafe(request, `کافه کنسول ${Date.now()}`);
+  const console = await browser.newContext({ extraHTTPHeaders: { "x-e2e-saas": "sms" } });
+  const saas = await console.newPage();
+  await saas.goto("/saas-admin");
+  await expect(saas.locator("#saasSignIn")).toBeVisible();
+  await expect(saas.locator("#saasConsole")).toBeHidden();
+
+  await saas.locator("#saasMobile").fill("09121112233");
+  await saas.locator("#saasSignInButton").click();
+  await expect(saas.locator("#saasSignInError")).toHaveText("این شماره مدیر پلتفرم میزو نیست.");
+
+  await saas.locator("#saasMobile").fill("۰۹۳۵۰۰۰۰۰۰۰");
+  await saas.locator("#saasSignInButton").click();
+  const demo = saas.locator("#saasDemoCode");
+  await expect(demo).toContainText("کد ورود");
+  const code = faDigitsToLatin((await demo.textContent()) || "").replace(/\D/g, "");
+  await saas.locator("#saasCode").fill(code);
+  await saas.locator("#saasSignInButton").click();
+  await expect(saas.locator("#saasConsole")).toBeVisible();
+  await expect(saas.locator(".saas-cafe-row", { hasText: cafe.name })).toBeVisible();
+
+  // The session survives a reload, and signing out closes the console again.
+  await saas.reload();
+  await expect(saas.locator("#saasConsole")).toBeVisible();
+  await saas.locator("#saasLogout").click();
+  await expect(saas.locator("#saasSignIn")).toBeVisible();
+  await saas.reload();
+  await expect(saas.locator("#saasSignIn")).toBeVisible();
   await console.close();
 });

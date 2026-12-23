@@ -9,6 +9,12 @@ const text = (max) => z.optional(z.string().check(z.maxLength(max)));
 const mobile = z.optional(z.union([z.string().check(z.maxLength(20)), z.number()]));
 export const schemas = {
   otpRequest: z.looseObject({ cafeSlug: text(64), mobile }),
+  saasOtpRequest: z.looseObject({ mobile }),
+  saasOtpVerify: z.looseObject({
+    challengeId: text(100),
+    mobile,
+    code: z.optional(z.union([z.string().check(z.maxLength(12)), z.number()])),
+  }),
   otpVerify: z.looseObject({
     cafeSlug: text(64),
     challengeId: text(100),

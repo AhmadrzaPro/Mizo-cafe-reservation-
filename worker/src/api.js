@@ -2,6 +2,7 @@
 // docs/openapi.yaml; tests/openapi.test.mjs fails when the two disagree.
 import { Hono } from "hono";
 import { requestOtp, verifyOtp } from "./auth/otp.js";
+import { logoutSaas, requestSaasOtp, saasOwnerMobile, verifySaasOtp } from "./auth/saas.js";
 import {
   canUseBranch,
   hasPermission,
@@ -58,6 +59,7 @@ import {
   renewSubscriptionDemo,
   submitSubscriptionTransfer,
   subscriptionPaymentOptions,
+  subscriptionTerms,
   updateSubscription,
 } from "./subscription.js";
 import { tehranNow, validDate, validTime } from "./util/dates.js";
@@ -230,13 +232,37 @@ for (const path of [
 ])
   app.all(path, requireStaff, methodNotAllowed);
 
-// SaaS console
+// SaaS console. Without a host that signs users in, the platform owner signs in by SMS.
+app.post("/api/saas/auth/request", async (c) => {
+  if (!(await withinLimit(c, "otpPerIp", "saas-otp"))) return rateLimitedReply();
+  return requestSaasOtp(c.env, await readBody(c.req.raw, schemas.saasOtpRequest));
+});
+app.post("/api/saas/auth/verify", async (c) => {
+  if (!(await withinLimit(c, "otpVerifyPerIp", "saas-otp-verify"))) return rateLimitedReply();
+  return verifySaasOtp(c.env, await readBody(c.req.raw, schemas.saasOtpVerify));
+});
+app.get("/api/saas/auth/session", async (c) =>
+  reply({
+    authenticated: Boolean(await requireSaasAdmin(c.env, c.req.raw)),
+    // "host": the host signs the owner in; "sms": a code to SAAS_OWNER_MOBILE; "none": neither.
+    signIn:
+      c.env.SAAS_ADMIN_AUTH === "oai-header" ? "host" : saasOwnerMobile(c.env) ? "sms" : "none",
+  }),
+);
+app.post("/api/saas/auth/logout", (c) => logoutSaas(c.env, c.req.raw));
+for (const path of ["/api/saas/auth/request", "/api/saas/auth/verify", "/api/saas/auth/logout"])
+  app.all(path, methodNotAllowed);
+app.all("/api/saas/auth/session", methodNotAllowed);
 app.on(["GET", "PATCH"], "/api/saas/overview", async (c) => {
   if (!(await requireSaasAdmin(c.env, c.req.raw)))
     return forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست.");
   return c.req.method === "GET"
-    ? reply(await readSaasOverview(c.env.DB))
-    : updateSaasAccount(c.env.DB, await readJson(c.req.raw));
+    ? reply(await readSaasOverview(c.env.DB, subscriptionTerms(c.env).unitPriceRials))
+    : updateSaasAccount(
+        c.env.DB,
+        await readJson(c.req.raw),
+        subscriptionTerms(c.env).unitPriceRials,
+      );
 });
 app.post("/api/saas/payments/:id/:decision{approve|reject}", async (c) => {
   const admin = await requireSaasAdmin(c.env, c.req.raw);
@@ -246,6 +272,7 @@ app.post("/api/saas/payments/:id/:decision{approve|reject}", async (c) => {
     admin,
     c.req.param("id"),
     c.req.param("decision") === "approve",
+    subscriptionTerms(c.env).unitPriceRials,
   );
 });
 app.all("/api/saas/overview", async (c) =>
@@ -260,7 +287,12 @@ const readCafe = async (c) =>
 app.get("/api/setup", readCafe);
 app.post("/api/setup", async (c) => {
   if (!(await withinLimit(c, "setupPerIp", "setup"))) return rateLimitedReply();
-  return writeSetup(c.env.DB, await readBody(c.req.raw, schemas.setup));
+  return writeSetup(
+    c.env.DB,
+    await readBody(c.req.raw, schemas.setup),
+    null,
+    subscriptionTerms(c.env).trialDays,
+  );
 });
 app.patch("/api/setup", requireOwner("فقط مالک کافه به این بخش دسترسی دارد."), async (c) =>
   writeSetup(c.env.DB, await readJson(c.req.raw), c.get("session")),

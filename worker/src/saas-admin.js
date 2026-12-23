@@ -1,3 +1,4 @@
+import { saasSession } from "./auth/saas.js";
 import { reply } from "./http.js";
 import {
   pricedSubscription,
@@ -5,12 +6,14 @@ import {
   subscriptionUnitPriceRials,
 } from "./subscription.js";
 import { randomId } from "./util/ids.js";
-// The SaaS console trusts the oai-authenticated-user-* headers only when the host is configured to
-// set them itself (SAAS_ADMIN_AUTH=oai-header). Elsewhere, such as plain Cloudflare Workers, a
-// client could send them and claim the console, so it stays closed.
+// Who may use the SaaS console. With SAAS_ADMIN_AUTH=oai-header the host signs users in and sets
+// the oai-authenticated-user-* headers itself, and the first such user owns the console. Elsewhere,
+// such as plain Cloudflare Workers, a client could send those headers, so they are not trusted:
+// the platform owner signs in with a code sent to SAAS_OWNER_MOBILE instead (auth/saas.js).
 /** @param {import("./types").Env} env @param {Request} request */
 export async function requireSaasAdmin(env, request) {
-  if (env.SAAS_ADMIN_AUTH !== "oai-header" || !env.DB) return null;
+  if (!env.DB) return null;
+  if (env.SAAS_ADMIN_AUTH !== "oai-header") return saasSession(env, request);
   const db = env.DB,
     id = request.headers.get("oai-authenticated-user-id");
   if (!id) return null;
@@ -32,14 +35,15 @@ export async function requireSaasAdmin(env, request) {
     .run();
   return { id, email };
 }
-export async function readSaasOverview(db) {
+/** @param {any} db @param {number} [unitPriceRials] */
+export async function readSaasOverview(db, unitPriceRials = subscriptionUnitPriceRials) {
   const result = await db
       .prepare(
         "SELECT c.id,c.name,c.slug,COUNT(DISTINCT CASE WHEN b.active=1 THEN b.id END) AS branch_count,COALESCE(s.enabled,0) AS enabled,COALESCE(s.status,'inactive') AS status,s.trial_ends_at,s.current_period_ends_at,s.updated_at,c.created_at FROM cafes c LEFT JOIN branches b ON b.cafe_id=c.id LEFT JOIN saas_subscriptions s ON s.cafe_id=c.id GROUP BY c.id ORDER BY c.created_at DESC",
       )
       .all(),
     cafes = (result.results || []).map((row) => {
-      const offer = pricedSubscription(row.branch_count),
+      const offer = pricedSubscription(row.branch_count, unitPriceRials),
         standing = subscriptionStanding(row);
       return {
         id: row.id,
@@ -65,7 +69,7 @@ export async function readSaasOverview(db) {
     )
     .all();
   return {
-    unitPriceRials: subscriptionUnitPriceRials,
+    unitPriceRials,
     pendingPayments: (pending.results || []).map((row) => ({
       id: row.id,
       cafeId: row.cafe_id,
@@ -91,7 +95,8 @@ export async function readSaasOverview(db) {
     cafes,
   };
 }
-export async function updateSaasAccount(db, body) {
+/** @param {any} db @param {any} body @param {number} [unitPriceRials] */
+export async function updateSaasAccount(db, body, unitPriceRials = subscriptionUnitPriceRials) {
   const cafeId = String(body.cafeId || ""),
     [cafeRow, currentRow, branchRow] = await db.batch([
       db.prepare("SELECT id FROM cafes WHERE id=? LIMIT 1").bind(cafeId),
@@ -109,7 +114,7 @@ export async function updateSaasAccount(db, body) {
     enabled = body.enabled !== false,
     status =
       enabled && ["trial", "active", "past_due"].includes(body.status) ? body.status : "inactive",
-    price = pricedSubscription(branchRow.results?.[0]?.count).monthlyPriceRials,
+    price = pricedSubscription(branchRow.results?.[0]?.count, unitPriceRials).monthlyPriceRials,
     now = new Date().toISOString();
   await db.batch([
     db
@@ -131,13 +136,19 @@ export async function updateSaasAccount(db, body) {
         now,
       ),
   ]);
-  return reply(await readSaasOverview(db));
+  return reply(await readSaasOverview(db, unitPriceRials));
 }
 
 // The platform owner's decision on a café's card-to-card subscription payment. Approving extends
 // the paid period by 30 days per month paid, from today or from the current period's end if later.
 /** @param {any} db @param {{ id: string }} admin @param {string} paymentId @param {boolean} approve */
-export async function reviewSubscriptionPayment(db, admin, paymentId, approve) {
+export async function reviewSubscriptionPayment(
+  db,
+  admin,
+  paymentId,
+  approve,
+  unitPriceRials = subscriptionUnitPriceRials,
+) {
   const payment = await db
     .prepare(
       "SELECT p.*,s.current_period_ends_at FROM subscription_payments p LEFT JOIN saas_subscriptions s ON s.cafe_id=p.cafe_id WHERE p.id=? LIMIT 1",
@@ -171,7 +182,7 @@ export async function reviewSubscriptionPayment(db, admin, paymentId, approve) {
         ),
     ]);
     if (!result.meta?.changes) return alreadyReviewed();
-    return reply(await readSaasOverview(db));
+    return reply(await readSaasOverview(db, unitPriceRials));
   }
   const currentEnd = Date.parse(payment.current_period_ends_at || ""),
     start = Number.isFinite(currentEnd) && currentEnd > now.getTime() ? currentEnd : now.getTime(),
@@ -197,5 +208,5 @@ export async function reviewSubscriptionPayment(db, admin, paymentId, approve) {
       ),
   ]);
   if (!result.meta?.changes) return alreadyReviewed();
-  return reply(await readSaasOverview(db));
+  return reply(await readSaasOverview(db, unitPriceRials));
 }
