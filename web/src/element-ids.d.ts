@@ -158,6 +158,7 @@ export interface ElementIds {
   "openSubscription": HTMLButtonElement;
   "openTracking": HTMLButtonElement;
   "opsAddQuick": HTMLButtonElement;
+  "opsAlerts": HTMLElement;
   "opsBranch": HTMLSelectElement;
   "opsCustomerMobile": HTMLInputElement;
   "opsCustomerName": HTMLInputElement;

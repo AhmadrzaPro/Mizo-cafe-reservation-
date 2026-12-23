@@ -9,11 +9,11 @@ There are two flows of money, and they use different channels:
 
 A branch can ask for a deposit on every booking or only at peak times, as a fixed amount or per person (booking settings). Configure the gateway:
 
-| Variable | Value |
-| --- | --- |
-| `PAYMENT_GATEWAY` | `zarinpal` |
-| `ZARINPAL_MERCHANT_ID` | The merchant ID from the ZarinPal panel (secret) |
-| `ZARINPAL_SANDBOX` | `true` for `sandbox.zarinpal.com`; unset in production |
+| Variable               | Value                                                  |
+| ---------------------- | ------------------------------------------------------ |
+| `PAYMENT_GATEWAY`      | `zarinpal`                                             |
+| `ZARINPAL_MERCHANT_ID` | The merchant ID from the ZarinPal panel (secret)       |
+| `ZARINPAL_SANDBOX`     | `true` for `sandbox.zarinpal.com`; unset in production |
 
 A configured gateway is used even with `DEMO_MODE=true`. Without one, demo mode simulates payments, and production refuses deposit bookings (`503 payment_not_configured`).
 
@@ -24,13 +24,13 @@ A configured gateway is used even with `DEMO_MODE=true`. Without one, demo mode 
 
 When it goes wrong:
 
-| Case | Result |
-| --- | --- |
-| Cancelled at the bank, or rejected by ZarinPal | Not verified, so no money is taken or ZarinPal returns it by itself (`failed`). The customer can pay again while the hold lasts |
-| The hold expired while the customer was at the bank | Not verified, so ZarinPal returns the money (`failed`) |
-| ZarinPal unreachable while verifying | `pending`; opening the same callback URL again retries |
-| The hold was released while the money was being verified | `late`: the payment is recorded on the cancelled reservation so staff can refund it |
-| The same callback arrives again | The deposit is marked paid once; later arrivals change nothing |
+| Case                                                     | Result                                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Cancelled at the bank, or rejected by ZarinPal           | Not verified, so no money is taken or ZarinPal returns it by itself (`failed`). The customer can pay again while the hold lasts |
+| The hold expired while the customer was at the bank      | Not verified, so ZarinPal returns the money (`failed`)                                                                          |
+| ZarinPal unreachable while verifying                     | `pending`; opening the same callback URL again retries                                                                          |
+| The hold was released while the money was being verified | `late`: the payment is recorded on the cancelled reservation so staff can refund it                                             |
+| The same callback arrives again                          | The deposit is marked paid once; later arrivals change nothing                                                                  |
 
 **Refunds** are made in the ZarinPal panel. "Refund" in the payments dialog then records it (provider `manual`) and cancels the reservation.
 

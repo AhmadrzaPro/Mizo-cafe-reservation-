@@ -193,6 +193,17 @@ export interface OpsData {
   tables: OpsTable[];
   waitlist: WaitlistEntry[];
   nextReservation: OpsReservation | null;
+  /** Guests still seated after their time, soonest next booking first. */
+  alerts?: OverstayAlert[];
+}
+
+export interface OverstayAlert {
+  trackingCode: string;
+  customerName: string;
+  tables: string[];
+  endedAt: string;
+  minutesOver: number;
+  next: { time: string; customerName: string; minutesUntil: number } | null;
 }
 
 export interface OpeningHours {

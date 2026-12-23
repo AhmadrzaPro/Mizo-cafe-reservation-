@@ -54,7 +54,7 @@ export function renderOperations() {
     [s.guests, "مهمان"],
     [`${s.occupiedTables}/${s.totalTables}`, "میز قفل‌شده"],
     [s.remainingCapacity, "صندلی آزاد"],
-    [s.delayed + s.waiting, "نیازمند توجه"],
+    [s.delayed + s.waiting + (store.opsData.alerts?.length || 0), "نیازمند توجه"],
   ]).forEach(([value, label], i) => {
     required("span", cards[i]).textContent = label;
     required("strong", cards[i]).textContent = faDigits(value);
@@ -62,10 +62,56 @@ export function renderOperations() {
   byId("opsNextReservation").textContent = store.opsData.nextReservation
     ? `رزرو بعدی: ${store.opsData.nextReservation.customerName}، ساعت ${faDigits(store.opsData.nextReservation.time)}`
     : "رزرو فعال دیگری باقی نمانده";
+  renderOverstays();
   renderOperationalReservations();
   renderOpsMap();
   renderWaitlist();
   fillOpsTables();
+}
+/** Guests still seated after their time, with the next booking that is coming to their table. */
+export function renderOverstays() {
+  const box = byId("opsAlerts"),
+    alerts = store.opsData?.alerts || [],
+    canWrite = hasManagerPermission("reservations.write");
+  box.replaceChildren();
+  box.hidden = !alerts.length;
+  alerts.forEach((a) => {
+    const item = document.createElement("div"),
+      urgent = a.next && a.next.minutesUntil <= 30,
+      who = a.customerName ? `${a.customerName} ` : "مهمان ",
+      next = !a.next
+        ? "رزرو دیگری برای این میز نیست."
+        : a.next.minutesUntil > 0
+          ? `رزرو بعدی ساعت ${faDigits(a.next.time)}${a.next.customerName ? ` (${a.next.customerName})` : ""}، ${faDigits(a.next.minutesUntil)} دقیقه دیگر.`
+          : `مهمان بعدی${a.next.customerName ? ` (${a.next.customerName})` : ""} از ساعت ${faDigits(a.next.time)} منتظر این میز است.`;
+    item.className = `ops-alert${urgent ? " urgent" : ""}`;
+    setHtml(
+      item,
+      html`<div>
+          <b>${a.tables.join("، ")}: ${who}هنوز نشسته است</b>
+          <small
+            >وقتش ساعت ${faDigits(a.endedAt)} تمام شده (${faDigits(a.minutesOver)} دقیقه پیش).
+            ${next}</small
+          >
+        </div>
+        ${canWrite && a.trackingCode && html`<button type="button">میز آزاد شد</button>`}`,
+    );
+    item.querySelector("button")?.addEventListener("click", async (event) => {
+      const button = /** @type {HTMLButtonElement} */ (event.currentTarget);
+      button.disabled = true;
+      const response = await fetch(
+        `${operationsUrl("/reservations")}/${encodeURIComponent(a.trackingCode)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ status: "completed" }),
+        },
+      );
+      if (response.ok) await fetchOperations();
+      else button.disabled = false;
+    });
+    box.appendChild(item);
+  });
 }
 export function renderOperationalReservations() {
   const data = store.opsData;

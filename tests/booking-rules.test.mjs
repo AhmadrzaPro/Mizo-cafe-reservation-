@@ -204,3 +204,59 @@ test("a closure over bookings still to come counts them, and leaves them for sta
     .get();
   assert.equal(kept.n, 2);
 });
+
+test("a guest still seated after their time keeps the table, and staff are told who is next", async (t) => {
+  // 11:00 in Tehran on DATE, to book; then 14:10, when the 12:00 guest should have left.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${DATE}T07:30:00Z`) });
+  const { f, cafe, owner, book } = await setup();
+  const first = await book({ time: "12:00" }),
+    second = await book({ time: "14:00" });
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal((await f.setStatus(cafe, owner, first.data.trackingCode, "arrived")).status, 200);
+  t.mock.timers.setTime(Date.parse(`${DATE}T10:40:00Z`));
+  const ops = async (time = "") =>
+    (
+      await f.call(`${cafe.base}/operations?date=${DATE}${time && `&time=${time}`}`, {
+        cookie: owner,
+      })
+    ).data;
+  const now = await ops(),
+    table = now.tables.find((x) => x.id === cafe.table);
+  assert.equal(table.liveStatus, "occupied");
+  assert.equal(table.reservation.trackingCode, first.data.trackingCode);
+  assert.equal(table.canQuickLock, false);
+  assert.equal(now.alerts.length, 1);
+  assert.deepEqual(
+    { ...now.alerts[0], tables: undefined },
+    {
+      trackingCode: first.data.trackingCode,
+      customerName: "مهمان",
+      tables: undefined,
+      endedAt: "13:30",
+      minutesOver: 40,
+      next: { time: "14:00", customerName: "مهمان", minutesUntil: -10 },
+    },
+  );
+  // Later in the day the plan holds: the seated guest is not assumed to stay for ever.
+  const later = (await ops("16:00")).tables.find((x) => x.id === cafe.table);
+  assert.equal(later.liveStatus, "available");
+  // Once staff mark the guest completed, the table belongs to the next booking.
+  assert.equal((await f.setStatus(cafe, owner, first.data.trackingCode, "completed")).status, 200);
+  const freed = await ops();
+  assert.equal(freed.alerts.length, 0);
+  assert.equal(
+    freed.tables.find((x) => x.id === cafe.table).reservation.trackingCode,
+    second.data.trackingCode,
+  );
+});
+
+test("a guest who has not arrived does not hold a table past their time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${DATE}T07:30:00Z`) });
+  const { f, cafe, owner, book } = await setup();
+  assert.equal((await book({ time: "12:00" })).status, 201);
+  t.mock.timers.setTime(Date.parse(`${DATE}T10:40:00Z`));
+  const ops = (await f.call(`${cafe.base}/operations?date=${DATE}`, { cookie: owner })).data;
+  assert.equal(ops.alerts.length, 0);
+  assert.equal(ops.tables.find((x) => x.id === cafe.table).liveStatus, "available");
+});
