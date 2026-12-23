@@ -74,13 +74,25 @@ export async function readOperations(db, branch, date, session, viewTime, settin
       withinHours
         ? (await availableTables(db, date, selectedTime, settings, tableRows)).map((t) => t.id)
         : [],
-    );
+    ),
+    // Guests marked arrived whose time is up but who are still seated: nobody has marked them
+    // completed. They keep their tables until someone does, at now and at any earlier view time.
+    overstaying = overlapping.filter(
+      (r) =>
+        r.status === "arrived" &&
+        date === now.date &&
+        timeAt(r.date, minutes(r.time) + r.durationMinutes) <= now.key,
+    ),
+    seatedNow = viewKey <= now.key;
   const tables = tableRows.map((table) => {
     // «نظافت» and «غیرفعال» are today's; on another day the table is as booked.
     let liveStatus = inService(table, date) ? "available" : table.operational_status,
       reservation = /** @type {(typeof overlapping)[number] | null} */ (null);
     const canQuickLock = Boolean(
-      table.reservable && liveStatus === "available" && freeIds.has(table.id),
+      table.reservable &&
+      liveStatus === "available" &&
+      freeIds.has(table.id) &&
+      !(seatedNow && overstaying.some((r) => r.tableIds.includes(table.id))),
     );
     if (!["dirty", "inactive"].includes(liveStatus)) {
       const active = overlapping.filter(
@@ -93,7 +105,10 @@ export async function readOperations(db, branch, date, session, viewTime, settin
           minutes(r.time) - (r.date < date ? 1440 : 0),
         match = active.find((r) => {
           const start = startOf(r);
-          return viewMinute >= start && viewMinute < start + r.durationMinutes;
+          return (
+            viewMinute >= start &&
+            (viewMinute < start + r.durationMinutes || (seatedNow && overstaying.includes(r)))
+          );
         }),
         future = active
           .filter((r) => startOf(r) > viewMinute)
@@ -147,6 +162,7 @@ export async function readOperations(db, branch, date, session, viewTime, settin
     delayed = active.filter(
       (r) => ["pending", "confirmed"].includes(r.status) && `${r.date}T${r.time}` < viewKey,
     ).length;
+  const alerts = overstayAlerts(overstaying, overlapping, tableRows, now);
   const canReadReservations = hasPermission(session, "reservations.read"),
     canReadWaitlist = hasPermission(session, "waitlist.read"),
     visibleTables = canReadReservations
@@ -173,6 +189,14 @@ export async function readOperations(db, branch, date, session, viewTime, settin
       delayed: canReadReservations ? delayed : 0,
     },
     nextReservation: canReadReservations ? next : null,
+    alerts: canReadReservations
+      ? alerts
+      : alerts.map((a) => ({
+          ...a,
+          customerName: "",
+          trackingCode: "",
+          next: a.next && { ...a.next, customerName: "" },
+        })),
     reservations: canReadReservations ? reservations : [],
     tables: visibleTables,
     waitlist: canReadWaitlist
@@ -188,6 +212,49 @@ export async function readOperations(db, branch, date, session, viewTime, settin
         }))
       : [],
   };
+}
+/** Minutes from one Tehran local `YYYY-MM-DDTHH:MM` to another. */
+const minutesBetween = (/** @type {string} */ from, /** @type {string} */ to) =>
+  Math.round((Date.parse(`${to}:00Z`) - Date.parse(`${from}:00Z`)) / 60000);
+/**
+ * One alert for each guest still seated after their time: how long they have overstayed, and the
+ * next booking on their tables, which arrives to a table that may not be free.
+ * @param {ReturnType<typeof operationalReservation>[]} overstaying
+ * @param {ReturnType<typeof operationalReservation>[]} all
+ * @param {{ id: string, name: string }[]} tableRows
+ * @param {{ key: string }} now
+ */
+function overstayAlerts(overstaying, all, tableRows, now) {
+  const nameOf = new Map(tableRows.map((t) => [t.id, t.name]));
+  return overstaying
+    .map((r) => {
+      const endKey = timeAt(r.date, minutes(r.time) + r.durationMinutes),
+        startKey = `${r.date}T${r.time}`,
+        next = all
+          .filter(
+            (o) =>
+              o !== r &&
+              ["pending", "confirmed"].includes(o.status) &&
+              `${o.date}T${o.time}` > startKey &&
+              o.tableIds.some((id) => r.tableIds.includes(id)),
+          )
+          .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`))[0];
+      return {
+        trackingCode: r.trackingCode,
+        customerName: r.customerName,
+        tables: r.tableIds.map((id) => nameOf.get(id) || id),
+        endedAt: endKey.slice(11, 16),
+        minutesOver: minutesBetween(endKey, now.key),
+        next: next
+          ? {
+              time: next.time,
+              customerName: next.customerName,
+              minutesUntil: minutesBetween(now.key, `${next.date}T${next.time}`),
+            }
+          : null,
+      };
+    })
+    .sort((a, b) => (a.next?.minutesUntil ?? 1e9) - (b.next?.minutesUntil ?? 1e9));
 }
 export async function updateOperationalReservation(db, branch, code, body, settings) {
   const row = await db

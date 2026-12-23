@@ -512,7 +512,7 @@ paths:
       operationId: getOperations
       tags: [Operations]
       summary: The live dashboard
-      description: Reservations, waitlist, tables with their live status, and the day's figures.
+      description: "Reservations, waitlist, tables with their live status, the day's figures, and `alerts`: guests marked arrived and still seated after their time, each with the next booking on their tables."
       security: [{ staffSession: [dashboard.view] }]
       parameters:
         - $ref: "#/components/parameters/cafe"

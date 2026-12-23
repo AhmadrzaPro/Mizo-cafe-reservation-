@@ -25,6 +25,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- The staff dashboard warns about guests still seated after their time: each card names the table, how long the guest has overstayed and the next booking coming to that table, red when it is due within 30 minutes, with a «میز آزاد شد» button that marks the guest completed. Until then the table shows as occupied and is not offered for a quick walk-in. `GET …/operations` answers these as `alerts`.
 - Deposits through ZarinPal, verified on the server with the stored amount; refunds recorded from the payments dialog.
 - Café subscriptions paid card to card to the platform and approved in the SaaS console. The subscription is required; an unpaid period gets 3 days of grace, then online booking pauses until payment.
 - Staff sessions: last use, a device list, and signing out of every device. Deactivating a member ends their sessions.
