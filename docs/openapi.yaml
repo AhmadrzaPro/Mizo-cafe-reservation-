@@ -1017,12 +1017,88 @@ paths:
         "409": { $ref: "#/components/responses/Error", description: "`payment_pending`, `nothing_to_pay`, `subscription_disabled`" }
         "503": { $ref: "#/components/responses/Error", description: "`card_transfer_not_configured`" }
 
+  /api/saas/auth/request:
+    post:
+      operationId: requestPlatformCode
+      tags: [Platform]
+      summary: Send the platform owner a console sign-in code
+      description: |
+        Sends a one-time code by SMS to `SAAS_OWNER_MOBILE`; any other mobile is refused. With
+        `DEMO_MODE=true` the code is returned as `demoCode` instead. Limited per IP, per mobile
+        (one a minute, twenty an hour).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [mobile], properties: { mobile: { type: string } } }
+      responses:
+        "200":
+          description: Code sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  challengeId: { type: string }
+                  expiresIn: { type: integer, description: "Seconds, 120." }
+                  delivery: { type: string, enum: [kavenegar, demo] }
+                  demoCode: { type: string, description: "Only in demo mode." }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_mobile`" }
+        "403": { $ref: "#/components/responses/Error", description: "`not_saas_owner`" }
+        "429": { $ref: "#/components/responses/Error", description: "`too_soon`, `rate_limited`" }
+        "503":
+          { $ref: "#/components/responses/Error", description: "`saas_login_not_configured`, `sms_not_configured`, `sms_unavailable`" }
+  /api/saas/auth/verify:
+    post:
+      operationId: verifyPlatformCode
+      tags: [Platform]
+      summary: Sign in to the console with the code
+      description: Sets the `mizo_saas` session cookie for 12 hours. Five attempts per code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, mobile, code]
+              properties:
+                challengeId: { type: string }
+                mobile: { type: string }
+                code: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`expired_code`, `wrong_code`" }
+        "403": { $ref: "#/components/responses/Error", description: "`not_saas_owner`" }
+        "429": { $ref: "#/components/responses/Error", description: "`too_many_attempts`" }
+  /api/saas/auth/session:
+    get:
+      operationId: getPlatformSession
+      tags: [Platform]
+      summary: Whether the console is signed in, and how it signs in
+      description: "`signIn` is `host` (`SAAS_ADMIN_AUTH=oai-header`), `sms` (`SAAS_OWNER_MOBILE`) or `none`."
+      responses:
+        "200":
+          description: The console's sign-in.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authenticated: { type: boolean }
+                  signIn: { type: string, enum: [host, sms, none] }
+  /api/saas/auth/logout:
+    post:
+      operationId: platformLogout
+      tags: [Platform]
+      summary: Sign out of the console
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
   /api/saas/overview:
     get:
       operationId: getPlatformOverview
       tags: [Platform]
       summary: Every café, figures and transfers awaiting review
-      security: [{ platformOwner: [] }]
+      security: [{ platformOwner: [] }, { platformSession: [] }]
       responses:
         "200": { $ref: "#/components/responses/Object" }
         "403": { $ref: "#/components/responses/Error" }
@@ -1031,7 +1107,7 @@ paths:
       tags: [Platform]
       summary: Change a café's subscription
       description: Switching it off, or setting it active without an end date, makes the café free.
-      security: [{ platformOwner: [] }]
+      security: [{ platformOwner: [] }, { platformSession: [] }]
       requestBody:
         required: true
         content:
@@ -1053,7 +1129,7 @@ paths:
       tags: [Platform]
       summary: Approve or reject a card-to-card transfer
       description: Approving extends the paid period by 30 days and reopens a paused café at once.
-      security: [{ platformOwner: [] }]
+      security: [{ platformOwner: [] }, { platformSession: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: decision, in: path, required: true, schema: { type: string, enum: [approve, reject] } }
@@ -1079,6 +1155,13 @@ components:
       description: |
         Set by the hosting platform for its signed-in user, and trusted only with
         `SAAS_ADMIN_AUTH=oai-header`. The first such user becomes the platform owner.
+    platformSession:
+      type: apiKey
+      in: cookie
+      name: mizo_saas
+      description: |
+        Set by `POST /api/saas/auth/verify` once the platform owner signs in with a code sent to
+        `SAAS_OWNER_MOBILE`. Used when `SAAS_ADMIN_AUTH` is not `oai-header`.
 
   parameters:
     cafe:

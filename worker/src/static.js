@@ -1,5 +1,6 @@
 import { assets, page, pageHash, saasPage } from "./site-content.js";
 import { bookingLink } from "./links.js";
+import { saasOwnerMobile } from "./auth/saas.js";
 import { requireSaasAdmin } from "./saas-admin.js";
 // Everything the pages load comes from this origin. Inline style attributes stay allowed because
 // rendered markup sets positions and sizes with style="…"; scripts are limited to our own files.
@@ -46,8 +47,9 @@ async function cafeExists(env, key) {
 }
 export async function serveStatic(request, env, url) {
   if (url.pathname === "/saas-admin") {
-    if (!(await requireSaasAdmin(env, request)))
-      return new Response("دسترسی به این بخش مجاز نیست.", {
+    // With SMS sign-in the page itself holds no data: it asks the owner to sign in first.
+    if (!saasOwnerMobile(env) && !(await requireSaasAdmin(env, request)))
+      return new Response("کنسول مدیریت میزو تنظیم نشده است: SAAS_OWNER_MOBILE را تنظیم کنید.", {
         status: 403,
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
       });

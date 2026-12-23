@@ -14,6 +14,9 @@ export interface Env {
   /** The platform's card for cafés paying their subscription card to card. */
   SUBSCRIPTION_CARD_NUMBER?: string;
   SUBSCRIPTION_CARD_HOLDER?: string;
+  SUBSCRIPTION_BRANCH_PRICE_RIALS?: string;
+  SUBSCRIPTION_TRIAL_DAYS?: string;
+  SAAS_OWNER_MOBILE?: string;
   /** "zarinpal" to take deposits through ZarinPal. */
   PAYMENT_GATEWAY?: string;
   ZARINPAL_MERCHANT_ID?: string;

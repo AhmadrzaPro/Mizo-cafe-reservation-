@@ -319,3 +319,85 @@ main {
     width: 100%;
   }
 }
+.console-actions {
+  display: flex;
+  gap: 8px;
+}
+.console-actions[hidden],
+.saas-signin[hidden],
+#saasConsole[hidden],
+.saas-signin label[hidden],
+.saas-demo-code[hidden],
+.saas-signin form[hidden] {
+  display: none;
+}
+.saas-signin {
+  width: min(430px, 100%);
+  margin: 40px auto 0;
+  background: #fff;
+  border: 1px solid #e0d8d0;
+  border-radius: 20px;
+  padding: 30px 28px 24px;
+  box-shadow: 0 20px 50px #45392f14;
+}
+.saas-signin > span {
+  color: #92613b;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.saas-signin h1 {
+  margin: 8px 0 6px;
+  font-size: 1.5rem;
+}
+.saas-signin > p {
+  margin: 0 0 20px;
+  color: #6f6259;
+  font-size: 0.84rem;
+  line-height: 1.8;
+}
+.saas-signin form {
+  display: grid;
+  gap: 14px;
+}
+.saas-signin label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #4f433b;
+}
+.saas-signin input {
+  border: 1px solid #d8cec5;
+  border-radius: 11px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 0.95rem;
+  background: #fbf9f7;
+  direction: ltr;
+  text-align: right;
+}
+.saas-signin input:focus {
+  outline: 2px solid #d1955e;
+  outline-offset: 1px;
+}
+.saas-signin button {
+  border: 0;
+  border-radius: 12px;
+  padding: 13px;
+  background: #15110f;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.saas-signin button:disabled {
+  opacity: 0.6;
+}
+.saas-demo-code {
+  margin: 0;
+  background: #fff4e6;
+  border: 1px dashed #d9a66f;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  color: #6b4a2c;
+}

@@ -3,7 +3,22 @@ import { validCardNumber } from "./util/card.js";
 import { isDemo } from "./util/env.js";
 import { randomId } from "./util/ids.js";
 import { normalizeDigits } from "./util/mobile.js";
+// The default monthly price of one active branch, and the default trial; SUBSCRIPTION_BRANCH_PRICE_RIALS
+// and SUBSCRIPTION_TRIAL_DAYS change them.
 export const subscriptionUnitPriceRials = 4900000;
+export const SUBSCRIPTION_TRIAL_DAYS = 14;
+/**
+ * The platform's subscription terms: price per active branch (rials) and trial length (days).
+ * @param {import("./types").Env} env
+ */
+export function subscriptionTerms(env) {
+  const price = Number(env.SUBSCRIPTION_BRANCH_PRICE_RIALS),
+    days = Number(env.SUBSCRIPTION_TRIAL_DAYS);
+  return {
+    unitPriceRials: Number.isInteger(price) && price >= 0 ? price : subscriptionUnitPriceRials,
+    trialDays: Number.isInteger(days) && days >= 1 && days <= 365 ? days : SUBSCRIPTION_TRIAL_DAYS,
+  };
+}
 export const subscriptionOffer = {
   id: "standard",
   name: "اشتراک کامل میزو",
@@ -72,13 +87,13 @@ export async function expireSubscriptions(db, now = new Date().toISOString()) {
       .bind(now, now, now),
   ]);
 }
-export function pricedSubscription(activeBranchCount) {
+export function pricedSubscription(activeBranchCount, unitPriceRials = subscriptionUnitPriceRials) {
   const count = Math.max(0, Number(activeBranchCount) || 0);
   return {
     ...subscriptionOffer,
     activeBranchCount: count,
-    unitPriceRials: subscriptionUnitPriceRials,
-    monthlyPriceRials: count * subscriptionUnitPriceRials,
+    unitPriceRials,
+    monthlyPriceRials: count * unitPriceRials,
   };
 }
 // How cafés may pay the platform: the platform's card for card-to-card transfers (configured with
@@ -89,9 +104,10 @@ export function subscriptionPaymentOptions(env) {
   return {
     card: cardNumber ? { cardNumber, cardHolder: env.SUBSCRIPTION_CARD_HOLDER || "" } : null,
     demo: isDemo(env),
+    ...subscriptionTerms(env),
   };
 }
-/** @param {any} db @param {string} cafeId @param {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean }} [options] */
+/** @param {any} db @param {string} cafeId @param {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean, unitPriceRials?: number, trialDays?: number }} [options] */
 export async function readSubscription(db, cafeId, options = {}) {
   const [row, branches, events, pending] = await db.batch([
       db
@@ -116,7 +132,7 @@ export async function readSubscription(db, cafeId, options = {}) {
     pendingRow = pending.results?.[0],
     subscription = row.results?.[0],
     standing = subscriptionStanding(subscription),
-    offer = pricedSubscription(branches.results?.[0]?.count);
+    offer = pricedSubscription(branches.results?.[0]?.count, options.unitPriceRials);
   return {
     optional: false,
     enabled: Boolean(subscription?.enabled),
@@ -192,9 +208,12 @@ export async function updateSubscription(db, session, body, options = {}) {
           : "past_due"
       : "inactive",
     trialEndsAt = firstActivation
-      ? new Date(Date.now() + 14 * 86400000).toISOString()
+      ? new Date(Date.now() + (options.trialDays || SUBSCRIPTION_TRIAL_DAYS) * DAY).toISOString()
       : current?.trial_ends_at || null,
-    price = pricedSubscription(branchRow.results?.[0]?.count).monthlyPriceRials,
+    price = pricedSubscription(
+      branchRow.results?.[0]?.count,
+      options.unitPriceRials,
+    ).monthlyPriceRials,
     type = !enabled ? "disabled" : firstActivation ? "activated" : "updated",
     eventId = randomId("subevent");
   await db.batch([
@@ -249,7 +268,10 @@ export async function renewSubscriptionDemo(db, session, options = {}) {
       409,
     );
   const plan = "standard",
-    price = pricedSubscription(branchRow.results?.[0]?.count).monthlyPriceRials,
+    price = pricedSubscription(
+      branchRow.results?.[0]?.count,
+      options.unitPriceRials,
+    ).monthlyPriceRials,
     now = new Date().toISOString(),
     periodEnd = new Date(Date.now() + 30 * 86400000).toISOString();
   await db.batch([

@@ -1,5 +1,6 @@
 import { reply } from "./http.js";
 import { layoutStatements, starterLayout } from "./map.js";
+import { SUBSCRIPTION_TRIAL_DAYS } from "./subscription.js";
 import { randomId, safeSlug } from "./util/ids.js";
 import { normalizeMobile } from "./util/mobile.js";
 export const defaultHours = () =>
@@ -61,7 +62,7 @@ export async function readSetup(db, cafeSlug = null, session = null) {
  * @param {Record<string, any>} body
  * @param {import("./types").Staff | null} [session]
  */
-export async function writeSetup(db, body, session = null) {
+export async function writeSetup(db, body, session = null, trialDays = SUBSCRIPTION_TRIAL_DAYS) {
   const name = String(body.cafeName || "")
       .trim()
       .slice(0, 80),
@@ -131,17 +132,22 @@ export async function writeSetup(db, body, session = null) {
         "INSERT INTO staff_members (id,cafe_id,mobile,name,role,active,created_at,updated_at) VALUES (?,?,?,?,'owner',1,?,?)",
       )
       .bind(randomId("staff"), cafeId, mobile, ownerName, now, now),
-    // Every café is on the subscription, starting with a 14-day trial.
+    // Every café is on the subscription, starting with a trial (14 days unless configured).
     db
       .prepare(
         "INSERT INTO saas_subscriptions (cafe_id,enabled,plan,status,monthly_price_rials,trial_ends_at,current_period_ends_at,created_at,updated_at) VALUES (?,1,'standard','trial',0,?,NULL,?,?)",
       )
-      .bind(cafeId, new Date(Date.now() + 14 * 86400000).toISOString(), now, now),
+      .bind(cafeId, new Date(Date.now() + trialDays * 86400000).toISOString(), now, now),
     db
       .prepare(
-        "INSERT INTO subscription_events (id,cafe_id,type,from_plan,to_plan,amount_rials,note,created_at) VALUES (?,?,'activated',NULL,'standard',0,'شروع دوره آزمایشی ۱۴ روزه',?)",
+        "INSERT INTO subscription_events (id,cafe_id,type,from_plan,to_plan,amount_rials,note,created_at) VALUES (?,?,'activated',NULL,'standard',0,?,?)",
       )
-      .bind(randomId("subevent"), cafeId, now),
+      .bind(
+        randomId("subevent"),
+        cafeId,
+        `شروع دوره آزمایشی ${String(trialDays).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])} روزه`,
+        now,
+      ),
   ];
   statements.push(...layoutStatements(db, branchId, starterLayout, now));
   for (const h of defaultHours())

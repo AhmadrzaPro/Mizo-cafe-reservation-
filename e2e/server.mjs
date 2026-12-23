@@ -23,6 +23,9 @@ const port = Number(process.env.E2E_PORT || 8790),
     RATE_LIMIT_VISITORS_PER_IP_HOUR: "100000",
   };
 
+const smsConsoleEnv = { ...env, SAAS_OWNER_MOBILE: "09350000000" };
+delete smsConsoleEnv.SAAS_ADMIN_AUTH;
+
 // ZarinPal answers locally; the browser's trip to the bank is intercepted in the tests.
 let authorities = 0;
 const realFetch = globalThis.fetch;
@@ -69,7 +72,9 @@ createServer(async (req, res) => {
       headers: req.headers,
       body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks),
     }),
-    env,
+    // A browser that sends x-e2e-saas: sms sees a host without sign-in headers, where the platform
+    // owner signs in to the console by SMS instead.
+    req.headers["x-e2e-saas"] === "sms" ? smsConsoleEnv : env,
     { waitUntil() {} },
   );
   res.writeHead(response.status, Object.fromEntries(response.headers));

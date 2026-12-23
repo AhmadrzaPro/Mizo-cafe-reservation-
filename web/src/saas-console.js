@@ -1,7 +1,14 @@
 // The platform owner's console (/saas-admin): every café's subscription, the platform's figures,
-// and card-to-card transfers awaiting review. Bundled on its own as /saas-admin.js.
+// and card-to-card transfers awaiting review. Bundled on its own as /saas-admin.js. Unless the host
+// signs the owner in, the page first asks for a code sent by SMS to the platform owner's mobile.
 import { html, required, setHtml } from "./dom.js";
-import { faDigits, formatPersianDate, formatTehranTime, formatToman } from "./format.js";
+import {
+  faDigits,
+  formatPersianDate,
+  formatTehranTime,
+  formatToman,
+  latinDigits,
+} from "./format.js";
 
 /** @typedef {import("./types").SaasOverview} SaasOverview */
 /** @typedef {SaasOverview["cafes"][number]} SaasCafe */
@@ -23,6 +30,11 @@ const errorBox = () => required("#saasError");
 async function api(path, init, failure) {
   const response = await fetch(path, init),
     data = await response.json().catch(() => ({}));
+  // The sign-in ended (expired, or signed out elsewhere): ask for it again.
+  if (response.status === 403) {
+    showSignIn();
+    throw new Error("دوباره وارد شوید.");
+  }
   if (!response.ok) throw new Error(data.message || failure);
   return data;
 }
@@ -198,5 +210,87 @@ async function refresh() {
   });
 }
 
+/** @param {boolean} signedIn */
+function showConsole(signedIn) {
+  required("#saasConsole").hidden = !signedIn;
+  required("#saasActions").hidden = !signedIn;
+  required("#saasSignIn").hidden = signedIn;
+}
+/** @type {{ challengeId: string, mobile: string } | null} */
+let challenge = null;
+function showSignIn(message = "") {
+  showConsole(false);
+  challenge = null;
+  required("#saasCodeRow").hidden = true;
+  required("#saasDemoCode").hidden = true;
+  /** @type {HTMLInputElement} */ (required("#saasMobile")).disabled = false;
+  required("#saasSignInButton").textContent = "دریافت کد ورود";
+  required("#saasSignInError").textContent = message;
+}
+/** Posts to the sign-in API and returns its JSON, or throws with the server's message. */
+async function post(/** @type {string} */ path, /** @type {object} */ body) {
+  const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "ورود انجام نشد.");
+  return data;
+}
+required("#saasSignInForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = /** @type {HTMLButtonElement} */ (required("#saasSignInButton")),
+    mobileInput = /** @type {HTMLInputElement} */ (required("#saasMobile")),
+    codeInput = /** @type {HTMLInputElement} */ (required("#saasCode")),
+    error = required("#saasSignInError");
+  error.textContent = "";
+  button.disabled = true;
+  try {
+    if (!challenge) {
+      const mobile = latinDigits(mobileInput.value).trim(),
+        sent = await post("/api/saas/auth/request", { mobile });
+      challenge = { challengeId: sent.challengeId, mobile };
+      mobileInput.disabled = true;
+      required("#saasCodeRow").hidden = false;
+      const demo = required("#saasDemoCode");
+      demo.hidden = !sent.demoCode;
+      demo.textContent = sent.demoCode ? `نسخه‌ی آزمایشی: کد ورود ${faDigits(sent.demoCode)}` : "";
+      button.textContent = "ورود";
+      codeInput.focus();
+    } else {
+      await post("/api/saas/auth/verify", {
+        ...challenge,
+        code: latinDigits(codeInput.value).trim(),
+      });
+      codeInput.value = "";
+      showConsole(true);
+      await refresh();
+    }
+  } catch (err) {
+    error.textContent = err instanceof Error ? err.message : String(err);
+    if (challenge && /منقضی|تازه/.test(error.textContent)) showSignIn(error.textContent);
+  } finally {
+    button.disabled = false;
+  }
+});
+required("#saasLogout").addEventListener("click", async () => {
+  await fetch("/api/saas/auth/logout", { method: "POST" }).catch(() => {});
+  showSignIn();
+});
 required("#refreshSaas").addEventListener("click", refresh);
-refresh();
+
+(async () => {
+  const session = await fetch("/api/saas/auth/session")
+    .then((r) => r.json())
+    .catch(() => ({ authenticated: false, signIn: "none" }));
+  if (session.authenticated) {
+    showConsole(true);
+    await refresh();
+  } else if (session.signIn === "sms") showSignIn();
+  else {
+    showSignIn();
+    required("#saasSignInForm").hidden = true;
+    required("#saasSignInHint").textContent = "این حساب به کنسول مدیریت میزو دسترسی ندارد.";
+  }
+})();

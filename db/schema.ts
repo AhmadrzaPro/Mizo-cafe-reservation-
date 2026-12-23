@@ -15,6 +15,15 @@ export const saasAdmins = sqliteTable("saas_admins", {
   lastSeenAt: text("last_seen_at").notNull(),
 });
 
+export const saasSessions = sqliteTable("saas_sessions", {
+  id: text("id").primaryKey(),
+  mobile: text("mobile").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  lastSeenAt: text("last_seen_at").notNull(),
+}, (table) => [uniqueIndex("idx_saas_sessions_token_hash").on(table.tokenHash)]);
+
 export const saasSubscriptions = sqliteTable("saas_subscriptions", {
   cafeId: text("cafe_id").primaryKey().references(() => cafes.id, { onDelete: "cascade" }),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
