@@ -2,6 +2,7 @@ import { branchRow } from "./branches.js";
 import { reply } from "./http.js";
 import { readSettings } from "./settings.js";
 import { deliverSmsMessage, smsText } from "./sms.js";
+import { smsAllowance, subscriptionTerms } from "./subscription.js";
 import { isoInstant, tehranInstant, tehranNow } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
 import { maskMobile } from "./util/mobile.js";
@@ -127,6 +128,8 @@ export async function readNotifications(env, cafeSlug, branchSlug) {
       reminderEnabled: settings.smsReminderEnabled,
       reminderMinutes: settings.smsReminderMinutes,
     },
+    // The café's booking messages in 30 days against its quota (all branches together).
+    quota: await smsAllowance(env.DB, branch.cafe_id, subscriptionTerms(env)),
     stats: {
       total: messages.length,
       sent: messages.filter((item) => ["sent", "demo_sent"].includes(item.status)).length,

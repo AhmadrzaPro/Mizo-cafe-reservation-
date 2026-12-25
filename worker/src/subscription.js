@@ -3,26 +3,75 @@ import { validCardNumber } from "./util/card.js";
 import { isDemo } from "./util/env.js";
 import { randomId } from "./util/ids.js";
 import { normalizeDigits } from "./util/mobile.js";
-// The default monthly price of one active branch, and the default trial; SUBSCRIPTION_BRANCH_PRICE_RIALS
-// and SUBSCRIPTION_TRIAL_DAYS change them.
-export const subscriptionUnitPriceRials = 4900000;
-export const SUBSCRIPTION_TRIAL_DAYS = 14;
+// The platform's default subscription terms; each can be changed with an environment variable
+// (see subscriptionTerms). Prices are in rials: 50,000,000 rials = 5,000,000 toman.
+export const SUBSCRIPTION_DEFAULTS = Object.freeze({
+  // The first active branch, per month.
+  unitPriceRials: 50000000,
+  // The share of the first branch's price charged for each further branch (80% = 20% off).
+  extraBranchPercent: 80,
+  // The first cafés to pay get a discount for a time, locked in at their first approved payment.
+  foundingCafes: 50,
+  foundingDiscountPercent: 30,
+  foundingMonths: 12,
+  // A year paid at once costs this many months.
+  annualMonthsCharged: 10,
+  // Booking messages (confirmations and reminders) included per active branch in 30 days.
+  smsPerBranch: 300,
+  trialDays: 14,
+});
+export const subscriptionUnitPriceRials = SUBSCRIPTION_DEFAULTS.unitPriceRials;
+export const SUBSCRIPTION_TRIAL_DAYS = SUBSCRIPTION_DEFAULTS.trialDays;
+/** An integer setting within [min, max], or the fallback when it is unset or out of range. */
+function setting(value, fallback, min, max = Number.MAX_SAFE_INTEGER) {
+  if (value === undefined || value === null || String(value).trim() === "") return fallback;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max ? number : fallback;
+}
+/** Rounds rials to whole thousands of toman (10,000 rials), as prices are quoted. */
+const roundPrice = (rials) => Math.round(rials / 10000) * 10000;
 /**
- * The platform's subscription terms: price per active branch (rials) and trial length (days).
- * @param {import("./types").Env} env
+ * The platform's subscription terms, from the environment with the defaults above.
+ * @param {Partial<import("./types").Env>} env
  */
-export function subscriptionTerms(env) {
-  const price = Number(env.SUBSCRIPTION_BRANCH_PRICE_RIALS),
-    days = Number(env.SUBSCRIPTION_TRIAL_DAYS);
+export function subscriptionTerms(env = {}) {
+  const d = SUBSCRIPTION_DEFAULTS,
+    unitPriceRials = setting(env.SUBSCRIPTION_BRANCH_PRICE_RIALS, d.unitPriceRials, 0);
   return {
-    unitPriceRials: Number.isInteger(price) && price >= 0 ? price : subscriptionUnitPriceRials,
-    trialDays: Number.isInteger(days) && days >= 1 && days <= 365 ? days : SUBSCRIPTION_TRIAL_DAYS,
+    unitPriceRials,
+    extraBranchPriceRials: setting(
+      env.SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS,
+      roundPrice((unitPriceRials * d.extraBranchPercent) / 100),
+      0,
+    ),
+    foundingCafes: setting(env.SUBSCRIPTION_FOUNDING_CAFES, d.foundingCafes, 0, 100000),
+    foundingDiscountPercent: setting(
+      env.SUBSCRIPTION_FOUNDING_DISCOUNT_PERCENT,
+      d.foundingDiscountPercent,
+      0,
+      90,
+    ),
+    foundingMonths: setting(env.SUBSCRIPTION_FOUNDING_MONTHS, d.foundingMonths, 1, 60),
+    annualMonthsCharged: setting(
+      env.SUBSCRIPTION_ANNUAL_MONTHS_CHARGED,
+      d.annualMonthsCharged,
+      1,
+      12,
+    ),
+    // 0 switches the quota off.
+    smsPerBranch: setting(env.SMS_MONTHLY_QUOTA_PER_BRANCH, d.smsPerBranch, 0, 1000000),
+    trialDays: setting(env.SUBSCRIPTION_TRIAL_DAYS, d.trialDays, 1, 365),
   };
 }
+/** @typedef {ReturnType<typeof subscriptionTerms>} SubscriptionTerms */
 export const subscriptionOffer = {
   id: "standard",
   name: "اشتراک کامل میزو",
-  features: ["همه امکانات میزو", "قیمت ثابت برای هر شعبه فعال", "هزینه پیامک جدا و بر اساس مصرف"],
+  features: [
+    "همه امکانات میزو",
+    "تخفیف برای شعبه‌های دوم به بعد",
+    "سهمیه ماهانه پیامک رزرو برای هر شعبه",
+  ],
 };
 const DAY = 86400000;
 // Days a café keeps online booking after its trial or paid period ends without payment.
@@ -87,14 +136,98 @@ export async function expireSubscriptions(db, now = new Date().toISOString()) {
       .bind(now, now, now),
   ]);
 }
-export function pricedSubscription(activeBranchCount, unitPriceRials = subscriptionUnitPriceRials) {
-  const count = Math.max(0, Number(activeBranchCount) || 0);
+/**
+ * The monthly fee of a café with `activeBranchCount` active branches: the first at the full price,
+ * each further one at the extra-branch price, less the founding discount while the café has it.
+ * @param {number} activeBranchCount @param {SubscriptionTerms} [terms] @param {boolean} [founding]
+ */
+export function pricedSubscription(
+  activeBranchCount,
+  terms = subscriptionTerms(),
+  founding = false,
+) {
+  const count = Math.max(0, Number(activeBranchCount) || 0),
+    listPriceRials = count ? terms.unitPriceRials + (count - 1) * terms.extraBranchPriceRials : 0,
+    foundingDiscountRials = founding
+      ? roundPrice((listPriceRials * terms.foundingDiscountPercent) / 100)
+      : 0,
+    monthlyPriceRials = listPriceRials - foundingDiscountRials;
   return {
     ...subscriptionOffer,
     activeBranchCount: count,
-    unitPriceRials,
-    monthlyPriceRials: count * unitPriceRials,
+    unitPriceRials: terms.unitPriceRials,
+    extraBranchPriceRials: terms.extraBranchPriceRials,
+    listPriceRials,
+    foundingDiscountRials,
+    monthlyPriceRials,
+    annualMonthsCharged: terms.annualMonthsCharged,
+    annualPriceRials: monthlyPriceRials * terms.annualMonthsCharged,
   };
+}
+/** What a payment of `months` (1 or 12) costs. @param {ReturnType<typeof pricedSubscription>} offer */
+export const paymentAmount = (offer, months) =>
+  months === 12 ? offer.annualPriceRials : offer.monthlyPriceRials * months;
+/** Days a paid period of `months` adds: a year is 365 days, a month 30. */
+export const paidDays = (months) => (months === 12 ? 365 : 30 * Math.max(1, months));
+
+/**
+ * Whether a café pays the founding price: while its founding period runs, or, before its first
+ * approved payment, while founding places remain. Places count the cafés that have the price and
+ * other cafés whose founding-price transfer waits for review.
+ * @param {any} db @param {string | null} cafeId @param {SubscriptionTerms} terms
+ * @returns {Promise<{ founding: boolean, foundingUntil: string | null, placesLeft: number }>}
+ */
+export async function foundingStanding(db, cafeId, terms, now = Date.now()) {
+  const row = await db
+      .prepare(
+        "SELECT (SELECT founding_until FROM saas_subscriptions WHERE cafe_id=?) AS until,(SELECT COUNT(*) FROM subscription_payments WHERE cafe_id=? AND status='approved') AS approved,(SELECT COUNT(*) FROM saas_subscriptions WHERE founding_until IS NOT NULL) + (SELECT COUNT(DISTINCT cafe_id) FROM subscription_payments WHERE status='submitted' AND founding=1 AND cafe_id!=? AND cafe_id NOT IN (SELECT cafe_id FROM saas_subscriptions WHERE founding_until IS NOT NULL)) AS taken",
+      )
+      .bind(cafeId, cafeId, cafeId)
+      .first(),
+    placesLeft = Math.max(0, terms.foundingCafes - Number(row?.taken || 0)),
+    until = row?.until || null;
+  if (until) return { founding: Date.parse(until) > now, foundingUntil: until, placesLeft };
+  const eligible =
+    terms.foundingDiscountPercent > 0 && !Number(row?.approved || 0) && placesLeft > 0;
+  return { founding: eligible, foundingUntil: null, placesLeft };
+}
+/**
+ * Booking messages a café may send in 30 days, and how many it has sent. Past the quota, messages
+ * draw on the credit the platform owner adds in the SaaS console. A quota of 0 means no limit.
+ * @param {any} db @param {string} cafeId @param {SubscriptionTerms} terms
+ */
+export async function smsAllowance(db, cafeId, terms, now = Date.now()) {
+  const since = new Date(now - 30 * DAY).toISOString(),
+    row = await db
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM branches WHERE cafe_id=? AND active=1) AS branches,(SELECT COUNT(*) FROM sms_messages m JOIN branches b ON b.id=m.branch_id WHERE b.cafe_id=? AND m.status IN ('sent','demo_sent') AND m.sent_at>=?) AS used,(SELECT sms_credit FROM saas_subscriptions WHERE cafe_id=?) AS credit",
+      )
+      .bind(cafeId, cafeId, since, cafeId)
+      .first(),
+    quota = terms.smsPerBranch * Math.max(1, Number(row?.branches || 0));
+  return {
+    limited: terms.smsPerBranch > 0,
+    quota: terms.smsPerBranch > 0 ? quota : 0,
+    used: Number(row?.used || 0),
+    credit: Number(row?.credit || 0),
+    windowDays: 30,
+  };
+}
+/**
+ * Whether one more booking message may go out: within the quota, or by spending one credit.
+ * @param {any} db @param {string} cafeId @param {SubscriptionTerms} terms
+ */
+export async function claimSms(db, cafeId, terms) {
+  if (!terms.smsPerBranch) return true;
+  const allowance = await smsAllowance(db, cafeId, terms);
+  if (allowance.used < allowance.quota) return true;
+  const spent = await db
+    .prepare(
+      "UPDATE saas_subscriptions SET sms_credit=sms_credit-1 WHERE cafe_id=? AND sms_credit>0",
+    )
+    .bind(cafeId)
+    .run();
+  return Boolean(spent.meta?.changes);
 }
 // How cafés may pay the platform: the platform's card for card-to-card transfers (configured with
 // SUBSCRIPTION_CARD_NUMBER and SUBSCRIPTION_CARD_HOLDER) and, in demo mode, a simulated renewal.
@@ -104,11 +237,17 @@ export function subscriptionPaymentOptions(env) {
   return {
     card: cardNumber ? { cardNumber, cardHolder: env.SUBSCRIPTION_CARD_HOLDER || "" } : null,
     demo: isDemo(env),
-    ...subscriptionTerms(env),
+    terms: subscriptionTerms(env),
   };
 }
-/** @param {any} db @param {string} cafeId @param {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean, unitPriceRials?: number, trialDays?: number }} [options] */
+/** @typedef {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean, terms?: SubscriptionTerms }} SubscriptionOptions */
+/** @param {any} db @param {string} cafeId @param {SubscriptionOptions} [options] */
 export async function readSubscription(db, cafeId, options = {}) {
+  const terms = options.terms || subscriptionTerms(),
+    [standingFounding, sms] = await Promise.all([
+      foundingStanding(db, cafeId, terms),
+      smsAllowance(db, cafeId, terms),
+    ]);
   const [row, branches, events, pending] = await db.batch([
       db
         .prepare(
@@ -125,14 +264,14 @@ export async function readSubscription(db, cafeId, options = {}) {
         .bind(cafeId),
       db
         .prepare(
-          "SELECT id,amount_rials,reference,created_at FROM subscription_payments WHERE cafe_id=? AND status='submitted' ORDER BY created_at DESC LIMIT 1",
+          "SELECT id,amount_rials,months,reference,created_at FROM subscription_payments WHERE cafe_id=? AND status='submitted' ORDER BY created_at DESC LIMIT 1",
         )
         .bind(cafeId),
     ]),
     pendingRow = pending.results?.[0],
     subscription = row.results?.[0],
     standing = subscriptionStanding(subscription),
-    offer = pricedSubscription(branches.results?.[0]?.count, options.unitPriceRials);
+    offer = pricedSubscription(branches.results?.[0]?.count, terms, standingFounding.founding);
   return {
     optional: false,
     enabled: Boolean(subscription?.enabled),
@@ -144,6 +283,20 @@ export async function readSubscription(db, cafeId, options = {}) {
     monthlyPriceRials: offer.monthlyPriceRials,
     activeBranchCount: offer.activeBranchCount,
     unitPriceRials: offer.unitPriceRials,
+    extraBranchPriceRials: offer.extraBranchPriceRials,
+    listPriceRials: offer.listPriceRials,
+    annualPriceRials: offer.annualPriceRials,
+    annualMonthsCharged: offer.annualMonthsCharged,
+    founding: {
+      active: standingFounding.founding,
+      // Set once the first payment at the founding price is approved.
+      until: standingFounding.foundingUntil,
+      discountPercent: terms.foundingDiscountPercent,
+      discountRials: offer.foundingDiscountRials,
+      months: terms.foundingMonths,
+      placesLeft: standingFounding.placesLeft,
+    },
+    sms,
     offer,
     trialEndsAt: subscription?.trial_ends_at || null,
     currentPeriodEndsAt: subscription?.current_period_ends_at || null,
@@ -154,6 +307,7 @@ export async function readSubscription(db, cafeId, options = {}) {
         ? {
             id: pendingRow.id,
             amountRials: Number(pendingRow.amount_rials),
+            months: Number(pendingRow.months || 1),
             reference: pendingRow.reference,
             createdAt: pendingRow.created_at,
           }
@@ -208,11 +362,15 @@ export async function updateSubscription(db, session, body, options = {}) {
           : "past_due"
       : "inactive",
     trialEndsAt = firstActivation
-      ? new Date(Date.now() + (options.trialDays || SUBSCRIPTION_TRIAL_DAYS) * DAY).toISOString()
+      ? new Date(
+          Date.now() + (options.terms?.trialDays || SUBSCRIPTION_TRIAL_DAYS) * DAY,
+        ).toISOString()
       : current?.trial_ends_at || null,
+    terms = options.terms || subscriptionTerms(),
     price = pricedSubscription(
       branchRow.results?.[0]?.count,
-      options.unitPriceRials,
+      terms,
+      (await foundingStanding(db, session.cafe_id, terms)).founding,
     ).monthlyPriceRials,
     type = !enabled ? "disabled" : firstActivation ? "activated" : "updated",
     eventId = randomId("subevent");
@@ -251,7 +409,7 @@ export async function updateSubscription(db, session, body, options = {}) {
   ]);
   return reply(await readSubscription(db, session.cafe_id, options));
 }
-export async function renewSubscriptionDemo(db, session, options = {}) {
+export async function renewSubscriptionDemo(db, session, options = {}, body = {}) {
   if (session.role !== "owner") return reply({ error: "forbidden" }, 403);
   const [currentRow, branchRow] = await db.batch([
       db
@@ -268,12 +426,16 @@ export async function renewSubscriptionDemo(db, session, options = {}) {
       409,
     );
   const plan = "standard",
-    price = pricedSubscription(
+    months = Number(body.months) === 12 ? 12 : 1,
+    terms = options.terms || subscriptionTerms(),
+    offer = pricedSubscription(
       branchRow.results?.[0]?.count,
-      options.unitPriceRials,
-    ).monthlyPriceRials,
+      terms,
+      (await foundingStanding(db, session.cafe_id, terms)).founding,
+    ),
+    price = offer.monthlyPriceRials,
     now = new Date().toISOString(),
-    periodEnd = new Date(Date.now() + 30 * 86400000).toISOString();
+    periodEnd = new Date(Date.now() + paidDays(months) * DAY).toISOString();
   await db.batch([
     db
       .prepare(
@@ -284,13 +446,21 @@ export async function renewSubscriptionDemo(db, session, options = {}) {
       .prepare(
         "INSERT INTO subscription_events (id,cafe_id,type,from_plan,to_plan,amount_rials,note,created_at) VALUES (?,?, 'payment_demo',?,?,?,'پرداخت آزمایشی ثبت شد',?)",
       )
-      .bind(randomId("subevent"), session.cafe_id, current.plan || null, plan, price, now),
+      .bind(
+        randomId("subevent"),
+        session.cafe_id,
+        current.plan || null,
+        plan,
+        paymentAmount(offer, months),
+        now,
+      ),
   ]);
   return reply(await readSubscription(db, session.cafe_id, options));
 }
 
-// A café owner reports a card-to-card transfer of one month's fee to the platform's card. It waits
-// for the platform owner to find it in the bank account and approve it in the SaaS console.
+// A café owner reports a card-to-card transfer of one month's fee, or a year's at the annual price,
+// to the platform's card. It waits for the platform owner to find it in the bank account and approve
+// it in the SaaS console.
 export async function submitSubscriptionTransfer(db, session, body, options) {
   if (session.role !== "owner")
     return reply(
@@ -314,7 +484,10 @@ export async function submitSubscriptionTransfer(db, session, body, options) {
       { error: "invalid_card_last4", message: "چهار رقم آخر کارت خود را وارد کنید." },
       400,
     );
-  const subscription = await readSubscription(db, session.cafe_id, options);
+  const months = Number(body.months) === 12 ? 12 : 1,
+    subscription = await readSubscription(db, session.cafe_id, options),
+    amount = paymentAmount(subscription.offer, months),
+    founding = subscription.founding.active ? 1 : 0;
   if (!subscription.enabled)
     return reply(
       { error: "subscription_disabled", message: "ابتدا ماژول اشتراک را فعال کنید." },
@@ -328,12 +501,14 @@ export async function submitSubscriptionTransfer(db, session, body, options) {
   const [inserted] = await db.batch([
     db
       .prepare(
-        "INSERT INTO subscription_payments (id,cafe_id,amount_rials,months,method,reference,card_last4,status,created_at) SELECT ?,?,?,1,'card',?,?,'submitted',? WHERE NOT EXISTS (SELECT 1 FROM subscription_payments WHERE cafe_id=? AND status='submitted')",
+        "INSERT INTO subscription_payments (id,cafe_id,amount_rials,months,founding,method,reference,card_last4,status,created_at) SELECT ?,?,?,?,?,'card',?,?,'submitted',? WHERE NOT EXISTS (SELECT 1 FROM subscription_payments WHERE cafe_id=? AND status='submitted')",
       )
       .bind(
         id,
         session.cafe_id,
-        subscription.monthlyPriceRials,
+        amount,
+        months,
+        founding,
         reference,
         cardLast4 || null,
         now,
@@ -346,8 +521,8 @@ export async function submitSubscriptionTransfer(db, session, body, options) {
       .bind(
         randomId("subevent"),
         session.cafe_id,
-        subscription.monthlyPriceRials,
-        `کارت به کارت · پیگیری ${reference}`,
+        amount,
+        `کارت به کارت ${months === 12 ? "سالانه" : "ماهانه"} · پیگیری ${reference}`,
         now,
       ),
   ]);

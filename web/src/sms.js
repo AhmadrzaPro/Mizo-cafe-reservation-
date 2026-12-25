@@ -4,11 +4,13 @@ import { byId, html, setHtml, required } from "./dom.js";
 import { switchBranch } from "./branch-switch.js";
 import { faDigits, formatPersianDate, formatTehranTime } from "./format.js";
 import { store } from "./state.js";
+import { smsUsageText } from "./subscription.js";
 
 export function notificationsUrl(path = "") {
   return `${cafeBaseUrl()}/notifications${path}`;
 }
-export function smsStatusLabel(status) {
+export function smsStatusLabel(status, error = "") {
+  if (status === "skipped" && error === "monthly_quota") return "ارسال‌نشده (سهمیه ماهانه)";
   return (
     {
       sent: "ارسال‌شده",
@@ -31,6 +33,13 @@ export function renderSms() {
     store.smsData.mode === "kavenegar"
       ? "پیام‌ها از طریق قالب‌های تأییدشده کاوه‌نگار ارسال می‌شوند."
       : "متن پیامک ثبت می‌شود اما پیام واقعی ارسال نمی‌شود.";
+  const quota = byId("smsQuota"),
+    allowance = store.smsData.quota;
+  quota.hidden = !allowance?.limited;
+  if (allowance?.limited) {
+    quota.dataset.full = String(allowance.used >= allowance.quota && !allowance.credit);
+    quota.textContent = smsUsageText(allowance);
+  }
   byId("smsConfirmationEnabled").checked = store.smsData.settings.confirmationEnabled;
   byId("smsReminderEnabled").checked = store.smsData.settings.reminderEnabled;
   byId("smsReminderMinutes").value = String(store.smsData.settings.reminderMinutes);
@@ -58,7 +67,7 @@ export function renderSms() {
       item,
       html`<div class="sms-row-top">
           <span class="sms-kind">${message.kind === "confirmation" ? "تأیید رزرو" : "یادآوری"}</span
-          ><em>${smsStatusLabel(message.status)}</em>
+          ><em>${smsStatusLabel(message.status, message.error)}</em>
         </div>
         <h3>${message.customerName} · ${faDigits(message.mobile)}</h3>
         <p>${message.message}</p>

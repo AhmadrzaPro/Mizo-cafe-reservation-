@@ -181,3 +181,91 @@
   font: inherit;
   cursor: pointer;
 }
+/* The monthly fee line by line */
+dl.subscription-calculation {
+  display: grid;
+  gap: 8px;
+}
+.subscription-calculation > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.74rem;
+}
+.subscription-calculation dt {
+  color: #d8cec6;
+}
+.subscription-calculation dd {
+  margin: 0;
+  color: #fff;
+  white-space: nowrap;
+}
+.subscription-calculation .discount dd {
+  color: #7bc796;
+}
+.subscription-calculation .total {
+  border-top: 1px solid #ffffff24;
+  padding-top: 8px;
+  font-weight: 700;
+}
+.subscription-founding {
+  margin: -6px 0 14px;
+  font-size: 0.7rem;
+  line-height: 1.8;
+  color: #f0c79f;
+}
+.subscription-sms,
+.sms-quota {
+  margin: 12px 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #f5f0e8;
+  color: #4e4036;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.subscription-sms[hidden],
+.sms-quota[hidden] {
+  display: none;
+}
+.subscription-sms[data-full="true"],
+.sms-quota[data-full="true"] {
+  background: #f9e5e1;
+  color: #8a3a2c;
+}
+.subscription-card-payment .payment-period {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 4px;
+}
+.subscription-card-payment .payment-period legend {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.subscription-card-payment .payment-period label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border: 1px solid #d8ccbf;
+  border-radius: 12px;
+  padding: 10px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.subscription-card-payment .payment-period label:has(input:checked) {
+  border-color: #2b211c;
+  background: #f5f0e8;
+}
+.subscription-card-payment .payment-period b {
+  display: block;
+  font-size: 13px;
+}
+@media (max-width: 750px) {
+  .subscription-card-payment .payment-period {
+    grid-template-columns: 1fr;
+  }
+}

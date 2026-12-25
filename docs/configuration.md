@@ -18,8 +18,14 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 | `ZARINPAL_SANDBOX` | off | `true` uses `sandbox.zarinpal.com`. |
 | `SUBSCRIPTION_CARD_NUMBER` | — | The platform's 16-digit card, shown to café owners paying their subscription. |
 | `SUBSCRIPTION_CARD_HOLDER` | — | The card holder's name shown beside it. |
-| `SUBSCRIPTION_BRANCH_PRICE_RIALS` | `4900000` | Monthly subscription price of one active branch, in rials (4,900,000 rials = 490,000 toman). |
+| `SUBSCRIPTION_BRANCH_PRICE_RIALS` | `50000000` | Monthly price of a café's first active branch, in rials (50,000,000 rials = 5,000,000 toman). |
+| `SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS` | 80% of the above | Monthly price of each further active branch, in rials (default 40,000,000). |
+| `SUBSCRIPTION_FOUNDING_CAFES` | `50` | How many cafés get the founding price. `0` turns it off. See [payments.md](payments.md#subscription-price). |
+| `SUBSCRIPTION_FOUNDING_DISCOUNT_PERCENT` | `30` | The founding discount, 0 to 90. |
+| `SUBSCRIPTION_FOUNDING_MONTHS` | `12` | How long a café keeps the founding price after its first approved payment. |
+| `SUBSCRIPTION_ANNUAL_MONTHS_CHARGED` | `10` | A year paid at once costs this many months (1 to 12). |
 | `SUBSCRIPTION_TRIAL_DAYS` | `14` | Free trial of a new café, in days (1 to 365). |
+| `SMS_MONTHLY_QUOTA_PER_BRANCH` | `300` | Booking messages (confirmations and reminders) a café may send in 30 days, per active branch. Past it they need credit added in the SaaS console. `0` turns the quota off. |
 | `SAAS_OWNER_MOBILE` | — | The platform owner's mobile: the SaaS console signs in with a code sent to it. See [SaaS console](#saas-console). |
 | `SAAS_ADMIN_AUTH` | — | `oai-header` lets the host sign the platform owner in instead. See [SaaS console](#saas-console). |
 | `CLIENT_IP_HEADER` | `CF-Connecting-IP` | The request header holding the client IP. See [Client IP](#client-ip). |
@@ -62,7 +68,7 @@ Each limit is counted in the `rate_limits` table with one atomic upsert per chec
 | `RATE_LIMIT_HOLDS_PER_IP_HOUR` | `30` | Table holds per client IP per hour; a client also holds at most two tables of a branch at once (`429 too_many_holds`) |
 | `RATE_LIMIT_VISITORS_PER_IP_HOUR` | `60` | Visitors recorded on arriving at a 3D floor, per client IP per hour |
 | `MAX_ACTIVE_RESERVATIONS_PER_MOBILE` | `3` | Active future public bookings per mobile per branch (`429 active_reservation_limit`). Staff bookings are not capped |
-| `SMS_DAILY_CAP_PER_CAFE` | `300` | Booking SMS per café per day. Past it the booking still succeeds and the message is logged as `skipped` with error `daily_cap` |
+| `SMS_DAILY_CAP_PER_CAFE` | `300` | Booking SMS per café per day. Past it the booking still succeeds and the message is logged as `skipped` with error `daily_cap`. The monthly quota (`SMS_MONTHLY_QUOTA_PER_BRANCH`) is checked after it; a message past the quota without credit is `skipped` with error `monthly_quota` |
 
 Days start at midnight Tehran time (UTC+03:30).
 

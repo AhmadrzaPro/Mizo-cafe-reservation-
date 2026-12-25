@@ -34,6 +34,8 @@ export const saasSubscriptions = sqliteTable("saas_subscriptions", {
   currentPeriodEndsAt: text("current_period_ends_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+  foundingUntil: text("founding_until"),
+  smsCredit: integer("sms_credit").notNull().default(0),
 }, (table) => [index("idx_saas_subscriptions_status").on(table.status)]);
 
 export const subscriptionEvents = sqliteTable("subscription_events", {
@@ -328,6 +330,7 @@ export const subscriptionPayments = sqliteTable("subscription_payments", {
   cafeId: text("cafe_id").notNull().references(() => cafes.id, { onDelete: "cascade" }),
   amountRials: integer("amount_rials").notNull(),
   months: integer("months").notNull().default(1),
+  founding: integer("founding").notNull().default(0),
   method: text("method").notNull().default("card"),
   reference: text("reference").notNull(),
   cardLast4: text("card_last4"),

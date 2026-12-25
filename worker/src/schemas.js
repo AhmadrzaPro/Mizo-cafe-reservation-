@@ -57,7 +57,9 @@ export const schemas = {
   cardTransfer: z.looseObject({
     reference: z.optional(z.union([z.string().check(z.maxLength(60)), z.number()])),
     cardLast4: z.optional(z.union([z.string().check(z.maxLength(8)), z.number()])),
+    months: z.optional(z.union([z.literal(1), z.literal(12)])),
   }),
+  smsCredit: z.looseObject({ add: z.number() }),
 };
 // Thrown for a JSON body that does not match its schema; the API answers it with 400.
 export class InvalidBodyError extends Error {

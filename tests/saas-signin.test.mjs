@@ -135,6 +135,7 @@ test("the subscription price and trial come from the environment", async () => {
     SAAS_OWNER_MOBILE: OWNER,
     SUBSCRIPTION_BRANCH_PRICE_RIALS: "2500000",
     SUBSCRIPTION_TRIAL_DAYS: "30",
+    SUBSCRIPTION_FOUNDING_CAFES: "0",
   });
   const cafe = await f.setupCafe(),
     owner = await f.login(cafe),
@@ -147,10 +148,14 @@ test("the subscription price and trial come from the environment", async () => {
   const overview = (await f.call("/api/saas/overview", { cookie: await signIn(f) })).data;
   assert.equal(overview.unitPriceRials, 2500000);
   // Values out of range fall back to the defaults.
-  const g = await fixture({ SUBSCRIPTION_BRANCH_PRICE_RIALS: "-5", SUBSCRIPTION_TRIAL_DAYS: "0" }),
+  const g = await fixture({
+      SUBSCRIPTION_BRANCH_PRICE_RIALS: "-5",
+      SUBSCRIPTION_TRIAL_DAYS: "0",
+      SUBSCRIPTION_FOUNDING_CAFES: "0",
+    }),
     other = await g.setupCafe(),
     data = (await g.call("/api/subscription", { cookie: await g.login(other) })).data;
-  assert.equal(data.unitPriceRials, 4900000);
+  assert.equal(data.unitPriceRials, 50000000);
   const trial = (Date.parse(data.trialEndsAt) - Date.now()) / 86400000;
   assert.ok(trial > 13.9 && trial <= 14);
 });

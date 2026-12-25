@@ -46,7 +46,20 @@ function render(data) {
   required("#saasTrialCount").textContent = faDigits(data.stats.trials);
   required("#saasActiveCount").textContent = faDigits(data.stats.active);
   required("#saasMrr").textContent = formatToman(data.stats.mrrRials);
-  required("#saasUnitPrice").textContent = `${formatToman(data.unitPriceRials)} برای هر شعبه فعال`;
+  const terms = data.terms;
+  required("#saasUnitPrice").textContent =
+    `${formatToman(terms.unitPriceRials)} شعبه اول · ${formatToman(terms.extraBranchPriceRials)} هر شعبه دیگر`;
+  required("#saasTerms").textContent = [
+    terms.foundingCafes && terms.foundingDiscountPercent
+      ? `قیمت ویژه ${faDigits(terms.foundingDiscountPercent)}٪ برای ${faDigits(terms.foundingCafes)} کافه اول (${faDigits(terms.foundingMonths)} ماه): ${faDigits(terms.foundingPlacesLeft)} جای خالی`
+      : "",
+    `سالانه: ۱۲ ماه با قیمت ${faDigits(terms.annualMonthsCharged)} ماه`,
+    terms.smsPerBranch
+      ? `${faDigits(terms.smsPerBranch)} پیامک رزرو در ماه برای هر شعبه`
+      : "پیامک رزرو بدون سقف",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   renderTransfers(data.pendingPayments);
   renderCafes(data.cafes);
 }
@@ -65,7 +78,7 @@ function renderTransfers(transfers) {
           <h3>${transfer.cafeName}</h3>
           <p>
             ${formatPersianDate(transfer.createdAt)} ساعت ${formatTehranTime(transfer.createdAt)} ·
-            ${faDigits(transfer.months)} ماه
+            ${transfer.months === 12 ? "سالانه (۱۲ ماه)" : `${faDigits(transfer.months)} ماه`}${transfer.founding && " · قیمت ویژه"}
           </p>
           <p dir="ltr">
             پیگیری ${transfer.reference}${transfer.cardLast4 && ` · کارت ****${transfer.cardLast4}`}
@@ -122,6 +135,35 @@ function renderCafes(cafes) {
         </div>
         <div class="saas-price">
           <span>هزینه ماهانه</span><b>${formatToman(cafe.monthlyPriceRials)}</b>
+          ${
+            cafe.founding &&
+            html`<small class="saas-founding"
+              >${
+                cafe.foundingUntil
+                  ? `قیمت ویژه تا ${formatPersianDate(cafe.foundingUntil)}`
+                  : "واجد قیمت ویژه"
+              }</small
+            >`
+          }
+        </div>
+        <div class="saas-sms">
+          <span>پیامک ۳۰ روز</span
+          ><b
+            >${
+              cafe.sms.quota
+                ? `${faDigits(cafe.sms.used)} از ${faDigits(cafe.sms.quota)}`
+                : faDigits(cafe.sms.used)
+            }</b
+          >${cafe.sms.credit > 0 && html`<small>${faDigits(cafe.sms.credit)} اضافه</small>`}
+          <span class="saas-sms-add"
+            ><input
+              type="number"
+              min="1"
+              step="1"
+              placeholder="تعداد"
+              aria-label="تعداد پیامک اضافه"
+            /><button type="button">افزودن پیامک</button></span
+          >
         </div>
         <label
           >وضعیت<select class="saas-status">
@@ -139,6 +181,8 @@ function renderCafes(cafes) {
     );
     const save = /** @type {HTMLButtonElement} */ (required(".saas-save", row));
     save.addEventListener("click", () => saveCafe(cafe.id, row, save));
+    const add = /** @type {HTMLButtonElement} */ (required(".saas-sms-add button", row));
+    add.addEventListener("click", () => addSms(cafe, row, add));
     list.append(row);
   }
 }
@@ -162,7 +206,7 @@ async function run(
 /** @param {PendingTransfer} transfer @param {boolean} approve @param {HTMLElement} row */
 function reviewTransfer(transfer, approve, row) {
   const question = approve
-    ? `واریز ${formatToman(transfer.amountRials)} از «${transfer.cafeName}» در حساب دیده شده است؟ اشتراک ۳۰ روز تمدید می‌شود.`
+    ? `واریز ${formatToman(transfer.amountRials)} از «${transfer.cafeName}» در حساب دیده شده است؟ اشتراک ${transfer.months === 12 ? "یک سال" : `${faDigits(transfer.months * 30)} روز`} تمدید می‌شود.`
     : `پرداخت «${transfer.cafeName}» رد شود؟`;
   if (!confirm(question)) return;
   return run([...row.querySelectorAll("button")], async () => {
@@ -190,6 +234,34 @@ function saveCafe(cafeId, row, button) {
           body: JSON.stringify({ cafeId, status, enabled }),
         },
         "ذخیره حساب انجام نشد.",
+      ),
+    );
+  });
+}
+
+/** Adds booking-message credit to a café, e.g. after it paid for a pack. */
+function addSms(
+  /** @type {SaasCafe} */ cafe,
+  /** @type {HTMLElement} */ row,
+  /** @type {HTMLButtonElement} */ button,
+) {
+  const input = /** @type {HTMLInputElement} */ (required(".saas-sms-add input", row)),
+    add = Number(latinDigits(input.value));
+  if (!Number.isInteger(add) || add <= 0) {
+    errorBox().textContent = "تعداد پیامک اضافه را به صورت عدد وارد کنید.";
+    return;
+  }
+  if (!confirm(`${faDigits(add)} پیامک به «${cafe.name}» اضافه شود؟`)) return;
+  return run([button], async () => {
+    render(
+      await api(
+        `/api/saas/cafes/${encodeURIComponent(cafe.id)}/sms-credit`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ add }),
+        },
+        "افزودن پیامک انجام نشد.",
       ),
     );
   });

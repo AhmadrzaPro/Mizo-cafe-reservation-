@@ -53,6 +53,7 @@ export interface SmsData {
   mode: string;
   settings: { confirmationEnabled: boolean; reminderEnabled: boolean; reminderMinutes: number };
   stats: { total: number; sent: number; queued: number; failed: number };
+  quota: SubscriptionData["sms"];
   messages: SmsMessage[];
 }
 
@@ -71,7 +72,20 @@ export interface SubscriptionData {
   status: "trial" | "active" | "past_due" | "inactive";
   activeBranchCount: number;
   unitPriceRials: number;
+  extraBranchPriceRials: number;
+  listPriceRials: number;
   monthlyPriceRials: number;
+  annualPriceRials: number;
+  annualMonthsCharged: number;
+  founding: {
+    active: boolean;
+    until: string | null;
+    discountPercent: number;
+    discountRials: number;
+    months: number;
+    placesLeft: number;
+  };
+  sms: { limited: boolean; quota: number; used: number; credit: number; windowDays: number };
   trialEndsAt: string | null;
   currentPeriodEndsAt: string | null;
   endsAt: string | null;
@@ -80,7 +94,13 @@ export interface SubscriptionData {
   payment: {
     card: { cardNumber: string; cardHolder: string } | null;
     demo: boolean;
-    pending: { id: string; amountRials: number; reference: string; createdAt: string } | null;
+    pending: {
+      id: string;
+      amountRials: number;
+      months: number;
+      reference: string;
+      createdAt: string;
+    } | null;
   };
   events: SubscriptionEvent[];
 }
@@ -262,6 +282,16 @@ export interface CafeProfile {
 /** GET /api/saas/overview: every café, the platform's figures and transfers awaiting review. */
 export interface SaasOverview {
   unitPriceRials: number;
+  terms: {
+    unitPriceRials: number;
+    extraBranchPriceRials: number;
+    foundingCafes: number;
+    foundingDiscountPercent: number;
+    foundingMonths: number;
+    foundingPlacesLeft: number;
+    annualMonthsCharged: number;
+    smsPerBranch: number;
+  };
   stats: {
     cafes: number;
     enabled: number;
@@ -269,6 +299,7 @@ export interface SaasOverview {
     active: number;
     pastDue: number;
     paused: number;
+    founding: number;
     mrrRials: number;
   };
   pendingPayments: {
@@ -277,6 +308,7 @@ export interface SaasOverview {
     cafeName: string;
     amountRials: number;
     months: number;
+    founding: boolean;
     reference: string;
     cardLast4: string;
     createdAt: string;
@@ -292,7 +324,11 @@ export interface SaasOverview {
     bookingPaused: boolean;
     graceEndsAt: string | null;
     unitPriceRials: number;
+    listPriceRials: number;
     monthlyPriceRials: number;
+    founding: boolean;
+    foundingUntil: string | null;
+    sms: { quota: number; used: number; credit: number };
     trialEndsAt: string | null;
     currentPeriodEndsAt: string | null;
     createdAt: string;
