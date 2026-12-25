@@ -1,4 +1,5 @@
 import { consumeLimit, limits } from "./rate-limit.js";
+import { claimSms, subscriptionTerms } from "./subscription.js";
 import { isDemo } from "./util/env.js";
 export async function sendReservationSms(env, kind, mobile, trackingCode, time, branchName) {
   const template =
@@ -24,6 +25,15 @@ export async function deliverSmsMessage(env, row) {
   // is recorded as skipped and the reservation itself is unaffected.
   if (!(await consumeLimit(env, limits.smsPerCafe, `sms:cafe:${row.cafe_id}`))) {
     await env.DB.prepare("UPDATE sms_messages SET status='skipped',error='daily_cap' WHERE id=?")
+      .bind(row.id)
+      .run();
+    return { status: "skipped", provider: "none" };
+  }
+  // The café's monthly quota, then the extra credit the platform owner added.
+  if (!(await claimSms(env.DB, row.cafe_id, subscriptionTerms(env)))) {
+    await env.DB.prepare(
+      "UPDATE sms_messages SET status='skipped',error='monthly_quota' WHERE id=?",
+    )
       .bind(row.id)
       .run();
     return { status: "skipped", provider: "none" };

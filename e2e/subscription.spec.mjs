@@ -14,9 +14,14 @@ test("a café pays its subscription card to card and the platform owner approves
   await expect(page.locator("#subscriptionCardPayment .card-number")).toContainText(
     "6219 8619 3066 4833",
   );
+  // The fee line by line, the SMS quota, and a year paid at once.
+  await expect(page.locator("#subscriptionBreakdown")).toContainText("شعبه اول");
+  await expect(page.locator("#subscriptionSms")).toContainText("پیامک‌های ۳۰ روز اخیر");
+  await page.locator("#subscriptionCardPayment input[name=months][value='12']").check();
   await page.locator("#subscriptionCardPayment input[name=reference]").fill("۷۷۷۸۸۸۹۹۹");
   await page.locator("#subscriptionCardPayment button[type=submit]").click();
   await expect(page.locator("#subscriptionCardPayment")).toContainText("777888999");
+  await expect(page.locator("#subscriptionCardPayment")).toContainText("پرداخت سالانه");
 
   const console = await browser.newContext({
     extraHTTPHeaders: { "oai-authenticated-user-id": "platform-owner" },
@@ -26,6 +31,7 @@ test("a café pays its subscription card to card and the platform owner approves
   await saas.goto("/saas-admin");
   const row = saas.locator(".saas-payment-row", { hasText: cafe.name });
   await expect(row).toContainText("777888999");
+  await expect(row).toContainText("سالانه (۱۲ ماه)");
   await row.locator("[data-decision=approve]").click();
   await expect(row).toHaveCount(0);
   await console.close();
@@ -66,7 +72,10 @@ test("the platform console lists cafés as text, shows the price and saves a caf
   });
   const saas = await console.newPage();
   await saas.goto("/saas-admin");
-  await expect(saas.locator("#saasUnitPrice")).toHaveText("۴۹۰٬۰۰۰ تومان برای هر شعبه فعال");
+  await expect(saas.locator("#saasUnitPrice")).toHaveText(
+    "۵٬۰۰۰٬۰۰۰ تومان شعبه اول · ۴٬۰۰۰٬۰۰۰ تومان هر شعبه دیگر",
+  );
+  await expect(saas.locator("#saasTerms")).toContainText("سالانه: ۱۲ ماه با قیمت ۱۰ ماه");
   const row = saas.locator(".saas-cafe-row", { hasText: cafe.name });
   await expect(row.locator("h3")).toHaveText(name);
   await expect(row.locator("img")).toHaveCount(0);

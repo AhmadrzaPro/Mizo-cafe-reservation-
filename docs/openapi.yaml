@@ -996,9 +996,10 @@ paths:
       tags: [Subscription]
       summary: Report a card-to-card payment
       description: |
-        After transferring one month's fee to the platform card, the owner reports the bank
-        reference. The platform owner approves or rejects it in the console. One transfer per café
-        can wait for review at a time.
+        After transferring one month's fee, or a year's at the annual price, to the platform card,
+        the owner reports the bank reference. The server prices it (`months` 1 or 12; the founding
+        discount applies while the café has it). The platform owner approves or rejects it in the
+        console. One transfer per café can wait for review at a time.
       security: [{ staffSession: [owner] }]
       requestBody:
         required: true
@@ -1010,9 +1011,10 @@ paths:
               properties:
                 reference: { type: string, maxLength: 60, description: "The bank's tracking number." }
                 cardLast4: { type: string, pattern: "^[0-9]{4}$" }
+                months: { type: integer, enum: [1, 12], default: 1, description: "12 pays a year at the annual price." }
       responses:
         "200": { $ref: "#/components/responses/Object" }
-        "400": { $ref: "#/components/responses/Error", description: "`invalid_reference`, `invalid_card_last4`" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_reference`, `invalid_card_last4`, `invalid_body`" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error", description: "`payment_pending`, `nothing_to_pay`, `subscription_disabled`" }
         "503": { $ref: "#/components/responses/Error", description: "`card_transfer_not_configured`" }
@@ -1123,12 +1125,40 @@ paths:
         "200": { $ref: "#/components/responses/Object" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error", description: "`cafe_not_found`" }
+  /api/saas/cafes/{id}/sms-credit:
+    post:
+      operationId: addSmsCredit
+      tags: [Platform]
+      summary: Add booking-message credit to a café
+      description: |
+        Credit is spent one message at a time once the café's quota for 30 days
+        (`SMS_MONTHLY_QUOTA_PER_BRANCH` × active branches) is used. A negative `add` takes credit
+        away, never below 0.
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [add]
+              properties:
+                add: { type: integer, minimum: -100000, maximum: 100000 }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_amount`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`cafe_not_found`" }
   /api/saas/payments/{id}/{decision}:
     post:
       operationId: reviewCardTransfer
       tags: [Platform]
       summary: Approve or reject a card-to-card transfer
-      description: Approving extends the paid period by 30 days and reopens a paused café at once.
+      description: |
+        Approving extends the paid period by 30 days (365 for a year) and reopens a paused café at
+        once. A café's first approved payment at the founding price starts its founding period.
       security: [{ platformOwner: [] }, { platformSession: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }

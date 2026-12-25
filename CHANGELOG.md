@@ -20,7 +20,10 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - Cafés whose trial or paid period has already ended become past due on deploy, and their online booking pauses three days after the end date. Check the SaaS console first.
 - Apply `0024_saas_sessions.sql` with the Worker: it adds the `saas_sessions` table of SaaS console sign-ins.
 - Set `SAAS_OWNER_MOBILE` to the platform owner's mobile to sign in to the SaaS console by SMS on any host, Cloudflare Workers included. Until it is set, the console stays closed there.
-- Optional: `SUBSCRIPTION_BRANCH_PRICE_RIALS` (default 4900000) and `SUBSCRIPTION_TRIAL_DAYS` (default 14) set the monthly price of a branch and a new café's trial. Existing trials keep their end date.
+- Apply `0025_subscription_pricing.sql` with the Worker: it adds each café's founding-price end and SMS credit, and marks transfers priced at the founding discount.
+- **The subscription price changes:** 5,000,000 toman a month for the first branch and 4,000,000 for each further one, with 30% off for the first 50 cafés to pay (12 months), and a year for the price of 10 months. Set the `SUBSCRIPTION_…` variables to keep other prices. Transfers already waiting keep the amount they were reported with.
+- Booking messages are limited to 300 per active branch in 30 days (`SMS_MONTHLY_QUOTA_PER_BRANCH`, `0` for no limit); add credit for a café in the SaaS console.
+- Optional: `SUBSCRIPTION_TRIAL_DAYS` (default 14) sets a new café's trial. Existing trials keep their end date.
 - Apply `0023_cafe_visitors.sql` with the Worker: it adds the `cafe_visitors` table of visitors who say who they are on a café's page.
 - Optional: `RATE_LIMIT_VISITORS_PER_IP_HOUR` (default 60) limits visits recorded from one address.
 - Optional: `RATE_LIMIT_HOLDS_PER_IP_HOUR` (default 30) limits table holds. `VIRTUAL_CAFE` is no longer read; remove it if set.
@@ -28,6 +31,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- Subscription pricing: further branches at a discount, a founding price for the first cafés to pay, paying a year at once, and a monthly quota of booking messages per branch with credit the platform owner adds in the SaaS console. The owner's subscription dialog shows the fee line by line and the messages used; the SMS center shows the quota too.
 - The SaaS console (`/saas-admin`) signs the platform owner in with a one-time code sent by SMS to `SAAS_OWNER_MOBILE`, so it works on any host. It was usable only on a host that signs users in itself (`SAAS_ADMIN_AUTH=oai-header`), and stayed closed on Cloudflare Workers, where no transfer could be approved. Sessions last 12 hours and have a sign-out button.
 - The subscription's price per branch and the trial length are set with `SUBSCRIPTION_BRANCH_PRICE_RIALS` and `SUBSCRIPTION_TRIAL_DAYS`.
 - The staff dashboard warns about guests still seated after their time: each card names the table, how long the guest has overstayed and the next booking coming to that table, red when it is due within 30 minutes, with a «میز آزاد شد» button that marks the guest completed. Until then the table shows as occupied and is not offered for a quick walk-in. `GET …/operations` answers these as `alerts`.

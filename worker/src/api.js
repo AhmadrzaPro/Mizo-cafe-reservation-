@@ -44,6 +44,7 @@ import {
   publicReservation,
 } from "./reservations.js";
 import {
+  addSmsCredit,
   readSaasOverview,
   requireSaasAdmin,
   reviewSubscriptionPayment,
@@ -197,9 +198,14 @@ app.put("/api/subscription", requireStaff, async (c) =>
     subscriptionPaymentOptions(c.env),
   ),
 );
-app.post("/api/subscription/renew", requireStaff, (c) =>
+app.post("/api/subscription/renew", requireStaff, async (c) =>
   isDemo(c.env)
-    ? renewSubscriptionDemo(c.env.DB, c.get("session"), subscriptionPaymentOptions(c.env))
+    ? renewSubscriptionDemo(
+        c.env.DB,
+        c.get("session"),
+        subscriptionPaymentOptions(c.env),
+        await readJson(c.req.raw).catch(() => ({})),
+      )
     : reply({ error: "payment_not_configured" }, 503),
 );
 app.post("/api/subscription/card-transfer", requireStaff, async (c) =>
@@ -257,12 +263,18 @@ app.on(["GET", "PATCH"], "/api/saas/overview", async (c) => {
   if (!(await requireSaasAdmin(c.env, c.req.raw)))
     return forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست.");
   return c.req.method === "GET"
-    ? reply(await readSaasOverview(c.env.DB, subscriptionTerms(c.env).unitPriceRials))
-    : updateSaasAccount(
-        c.env.DB,
-        await readJson(c.req.raw),
-        subscriptionTerms(c.env).unitPriceRials,
-      );
+    ? reply(await readSaasOverview(c.env.DB, subscriptionTerms(c.env)))
+    : updateSaasAccount(c.env.DB, await readJson(c.req.raw), subscriptionTerms(c.env));
+});
+app.post("/api/saas/cafes/:id/sms-credit", async (c) => {
+  if (!(await requireSaasAdmin(c.env, c.req.raw)))
+    return forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست.");
+  return addSmsCredit(
+    c.env.DB,
+    c.req.param("id"),
+    await readBody(c.req.raw, schemas.smsCredit),
+    subscriptionTerms(c.env),
+  );
 });
 app.post("/api/saas/payments/:id/:decision{approve|reject}", async (c) => {
   const admin = await requireSaasAdmin(c.env, c.req.raw);
@@ -272,9 +284,14 @@ app.post("/api/saas/payments/:id/:decision{approve|reject}", async (c) => {
     admin,
     c.req.param("id"),
     c.req.param("decision") === "approve",
-    subscriptionTerms(c.env).unitPriceRials,
+    subscriptionTerms(c.env),
   );
 });
+app.all("/api/saas/cafes/:id/sms-credit", async (c) =>
+  (await requireSaasAdmin(c.env, c.req.raw))
+    ? methodNotAllowed()
+    : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
+);
 app.all("/api/saas/overview", async (c) =>
   (await requireSaasAdmin(c.env, c.req.raw))
     ? methodNotAllowed()

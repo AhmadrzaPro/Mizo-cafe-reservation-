@@ -20,10 +20,7 @@ export function renderSubscription() {
       ? store.subscriptionData.trialEndsAt
       : store.subscriptionData.currentPeriodEndsAt);
   byId("subscriptionPeriod").textContent = period ? formatPersianDate(period) : "تعیین نشده";
-  byId("subscriptionBranchCount").textContent = faDigits(store.subscriptionData.activeBranchCount);
-  byId("subscriptionUnitPrice").textContent = formatToman(store.subscriptionData.unitPriceRials);
-  byId("subscriptionMonthlyTotal").textContent =
-    `${formatToman(store.subscriptionData.monthlyPriceRials)} / ماه`;
+  renderPrice(store.subscriptionData);
   const events = byId("subscriptionEvents");
   setHtml(
     events,
@@ -32,7 +29,7 @@ export function renderSubscription() {
           (event) =>
             html`<article>
               <b
-                >${{ activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
+                >${{ sms_credit: "پیامک اضافه از میزو", activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
               ><span
                 >${formatPersianDate(event.createdAt)}${event.amountRials ? ` · ${formatToman(event.amountRials)}` : ""}</span
               >
@@ -42,6 +39,62 @@ export function renderSubscription() {
   );
   renderSubscriptionPayment();
   renderSubscriptionNotice();
+}
+/**
+ * The monthly fee line by line: the first branch, the further ones at their price, the founding
+ * discount; then the SMS quota and what is left of it.
+ * @param {import("./types").SubscriptionData} data
+ */
+function renderPrice(data) {
+  byId("subscriptionMonthlyTotal").textContent = `${formatToman(data.monthlyPriceRials)} / ماه`;
+  const extra = Math.max(0, data.activeBranchCount - 1),
+    founding = data.founding;
+  setHtml(
+    byId("subscriptionBreakdown"),
+    html`<div>
+        <dt>شعبه اول</dt>
+        <dd>${formatToman(data.activeBranchCount ? data.unitPriceRials : 0)}</dd>
+      </div>
+      ${
+        extra > 0 &&
+        html`<div>
+          <dt>${faDigits(extra)} شعبه دیگر × ${formatToman(data.extraBranchPriceRials)}</dt>
+          <dd>${formatToman(extra * data.extraBranchPriceRials)}</dd>
+        </div>`
+      }
+      ${
+        founding.active &&
+        founding.discountRials > 0 &&
+        html`<div class="discount">
+          <dt>تخفیف کافه‌های اول میزو (${faDigits(founding.discountPercent)}٪)</dt>
+          <dd>− ${formatToman(founding.discountRials)}</dd>
+        </div>`
+      }
+      <div class="total">
+        <dt>جمع ماهانه</dt>
+        <dd>${formatToman(data.monthlyPriceRials)}</dd>
+      </div>`,
+  );
+  const note = byId("subscriptionFounding");
+  note.hidden = !founding.active;
+  note.textContent = founding.until
+    ? `قیمت ویژه شما تا ${formatPersianDate(founding.until)} برقرار است.`
+    : `اگر جزو ${faDigits(founding.placesLeft)} کافه باقی‌مانده باشید که اولین پرداختشان تأیید می‌شود، این تخفیف ${faDigits(founding.months)} ماه برایتان ثابت می‌ماند.`;
+  const sms = data.sms,
+    usage = byId("subscriptionSms");
+  byId("subscriptionSmsFeature").textContent = sms.limited
+    ? `${faDigits(sms.quota)} پیامک رزرو در ماه`
+    : "پیامک رزرو بدون سقف ماهانه";
+  usage.hidden = !sms.limited;
+  usage.dataset.full = String(sms.limited && sms.used >= sms.quota && !sms.credit);
+  usage.textContent = smsUsageText(sms);
+}
+/** @param {import("./types").SubscriptionData["sms"]} sms */
+export function smsUsageText(sms) {
+  const credit = sms.credit ? ` · ${faDigits(sms.credit)} پیامک اضافه` : "";
+  return sms.used >= sms.quota && !sms.credit
+    ? `سهمیه پیامک ۳۰ روز اخیر تمام شده (${faDigits(sms.used)} از ${faDigits(sms.quota)})؛ پیامک‌های تأیید و یادآوری تا آزاد شدن سهمیه ارسال نمی‌شوند. برای پیامک اضافه با پشتیبانی میزو تماس بگیرید.`
+    : `پیامک‌های ۳۰ روز اخیر: ${faDigits(sms.used)} از ${faDigits(sms.quota)}${credit}`;
 }
 /** "6219861930664833" → "6219 8619 3066 4833" */
 const groupCard = (number) => String(number).replace(/(\d{4})(?=\d)/g, "$1 ");
@@ -57,7 +110,8 @@ function renderSubscriptionPayment() {
     setHtml(
       section,
       html`<b class="payment-review"
-        >پرداخت ${formatToman(payment.pending.amountRials)} با شماره پیگیری
+        >پرداخت ${payment.pending.months === 12 ? "سالانه" : "ماهانه"}
+        ${formatToman(payment.pending.amountRials)} با شماره پیگیری
         <span dir="ltr">${payment.pending.reference}</span> ثبت شد و پس از تأیید میزو، اشتراک تمدید
         می‌شود.</b
       >`,
@@ -70,9 +124,22 @@ function renderSubscriptionPayment() {
     section,
     html`<h3>پرداخت اشتراک با کارت به کارت</h3>
       <p>
-        مبلغ یک ماه، <b>${formatToman(data.monthlyPriceRials)}</b>، را به این کارت واریز کنید و
-        شماره پیگیری را ثبت کنید. پس از تأیید واریز، اشتراک ۳۰ روز تمدید می‌شود.
+        مبلغ دوره‌ای را که انتخاب می‌کنید به این کارت واریز کنید و شماره پیگیری را ثبت کنید. پس از
+        تأیید واریز، اشتراک تمدید می‌شود.
       </p>
+      <fieldset class="payment-period">
+        <legend>دوره پرداخت</legend>
+        <label
+          ><input type="radio" name="months" value="1" checked /><span
+            ><b>ماهانه</b>${formatToman(data.monthlyPriceRials)} · ۳۰ روز</span
+          ></label
+        ><label
+          ><input type="radio" name="months" value="12" /><span
+            ><b>سالانه</b>${formatToman(data.annualPriceRials)} · ۱۲ ماه با قیمت
+            ${faDigits(data.annualMonthsCharged)} ماه</span
+          ></label
+        >
+      </fieldset>
       <div class="card-number">
         <strong dir="ltr">${groupCard(card.cardNumber)}</strong
         ><button type="button" data-copy-card>کپی</button>
@@ -119,6 +186,12 @@ function renderSubscriptionPayment() {
           body: JSON.stringify({
             reference: latinDigits(String(fields.get("reference") || "")),
             cardLast4: latinDigits(String(fields.get("cardLast4") || "")),
+            months:
+              /** @type {HTMLInputElement | null} */ (
+                section.querySelector("input[name=months]:checked")
+              )?.value === "12"
+                ? 12
+                : 1,
           }),
         }),
         result = await response.json();
