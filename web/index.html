@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171210">
-  <meta name="description" content="رزرو آنلاین میز کافه؛ انتخاب سریع تاریخ، ساعت و میز روی نقشه.">
-  <title>میزو — رزرو میز کافه</title>
+  <meta name="description" content="میزو، سامانه‌ی رزرو آنلاین میز برای کافه‌ها: نقشه‌ی سه‌بعدی کافه، بیعانه‌ی آنلاین، پیامک تأیید و یادآوری و داشبورد کارکنان. ۱۴ روز رایگان.">
+  <title>میزو — رزرو آنلاین میز برای کافه‌ها</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23c88145'/%3E%3Ccircle cx='32' cy='29' r='15' fill='none' stroke='%23171210' stroke-width='6'/%3E%3Cpath d='M17 48h30M47 25h5a6 6 0 0 1 0 12h-4' fill='none' stroke='%23171210' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -52,47 +52,72 @@
     <div id="floorToast" class="floor-ui floor-toast" role="status"></div>
   </section>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="صفحه اصلی میزو">
+    <a class="brand" href="/" aria-label="صفحه اصلی میزو">
       <span class="brand-mark">م</span><span>میزو</span>
     </a>
-    <nav aria-label="ناوبری اصلی">
-      <a href="#experience">رزرو میز</a><a href="#features" class="platform-only">برای کافه‌ها</a><a href="/?new=1" class="platform-only">راه‌اندازی کافه جدید</a>
+    <nav aria-label="ناوبری اصلی" class="platform-only">
+      <a href="#features">امکانات</a><a href="#how">راه‌اندازی</a><a href="#pricing">قیمت</a><a href="#faq">سؤالات</a>
     </nav>
-    <div class="top-actions"><button class="ghost-btn" id="openTracking">پیگیری رزرو</button><button class="ghost-btn" data-open-demo>پنل مدیر کافه</button></div>
+    <div class="top-actions"><button class="ghost-btn" id="openTracking">پیگیری رزرو</button><button class="ghost-btn" data-open-demo>ورود کافه‌دار</button><a class="top-cta platform-only" href="/?new=1">شروع رایگان</a></div>
   </header>
-
   <main>
     <section class="hero" id="experience">
       <img class="hero-photo" src="assets/cafe-hero.webp" alt="فضای گرم و مدرن یک کافه در تهران">
       <div class="hero-shade"></div>
       <div class="hero-copy">
-        <span class="eyebrow"><i></i> میزو · رزرو آنلاین میز کافه‌ها</span>
-        <h1>میزت منتظرته.</h1>
-        <p>برای یک قرار دو نفره یا دورهمی دوستانه، بهترین میز کافه را در کمتر از یک دقیقه انتخاب کن.</p>
+        <span class="eyebrow"><i></i> میزو · سامانه‌ی رزرو آنلاین برای کافه‌ها</span>
+        <h1>میزهای کافه‌تان، همیشه پر.</h1>
+        <p>مشتری‌ها میزشان را روی نقشه‌ی سه‌بعدی کافه‌ی شما انتخاب می‌کنند، در صورت نیاز بیعانه می‌دهند و همان لحظه پیامک تأیید می‌گیرند. شما فقط پذیرایی کنید.</p>
+        <div class="hero-actions"><a class="primary-btn" href="/?new=1"><span>شروع <span data-p="trialDays">۱۴</span> روز رایگان</span><span>←</span></a><a class="hero-showcase" id="landingShowcase" hidden>دیدن کافه‌ی نمونه</a></div>
+        <small class="hero-note">بدون کارت بانکی · بدون کمیسیون از رزروها · راه‌اندازی در چند دقیقه</small>
       </div>
-
-      <section class="booking-card platform-card" aria-label="رزرو در میزو">
-        <div class="booking-head"><div><span class="step-label">رزرو آنلاین</span><h2>میز را روی نقشه‌ی سه‌بعدی کافه انتخاب کن</h2></div></div>
-        <p class="microcopy">هر کافه لینک رزرو خودش را دارد؛ آن را باز کن، روز و ساعت را بزن و میز سبز را انتخاب کن.</p>
-        <a class="primary-btn" href="/?new=1">راه‌اندازی کافه جدید <span>←</span></a>
+      <section class="booking-card platform-card" aria-label="قیمت میزو">
+        <div class="booking-head"><div><span class="step-label">اشتراک کامل میزو</span><h2>از <b data-p="fromPrice">—</b> <small>در ماه</small></h2></div></div>
+        <p class="microcopy">برای هر شعبه، با همه‌ی امکانات. <span data-p="trialDays">۱۴</span> روز اول رایگان.</p>
+        <p class="landing-founding" data-founding hidden><b data-p="foundingPlaces">—</b></p>
+        <a class="primary-btn" href="#pricing">دیدن جدول قیمت <span>←</span></a>
       </section>
     </section>
-
-    <section class="trust-strip" aria-label="مزایای رزرو">
-      <div><b>بدون کمیسیون</b><span>رزرو مستقیم با خود کافه</span></div>
-      <div><b>تأیید فوری</b><span>پیام تأیید همان لحظه</span></div>
-      <div><b>انتخاب واقعی میز</b><span>همان جایی که دوست داری</span></div>
+    <section class="trust-strip" aria-label="مزایای میزو">
+      <div><b>بدون کمیسیون</b><span>هر رزرو مال خود شماست</span></div>
+      <div><b>نقشه‌ی سه‌بعدی</b><span>مشتری کافه را پیش از آمدن می‌بیند</span></div>
+      <div><b>بیعانه‌ی آنلاین</b><span>کمتر شدن رزروهایی که نمی‌آیند</span></div>
     </section>
-
-    <section class="product platform-only" id="features">
-      <div class="product-copy"><span class="eyebrow dark"><i></i> ساخته‌شده برای کافه‌های مستقل</span><h2>هر کافه، تجربه‌ای با امضای خودش.</h2><p>رنگ، عکس، ظرفیت، قوانین رزرو و نقشه میزها برای هر کافه کاملاً اختصاصی می‌شود. مشتری برند شما را می‌بیند، نه یک سامانه عمومی را.</p><button class="dark-btn" data-open-demo>ورود به پنل کافه</button></div>
+    <section class="landing-features platform-only" id="features">
+      <div class="landing-head"><span class="eyebrow dark"><i></i> همه‌ی چیزی که یک کافه لازم دارد</span><h2>از اولین کلیک مشتری تا آزاد شدن میز.</h2></div>
+      <div class="feature-grid"><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 8v8l9 5 9-5V8M12 13v8"/></svg><h3>نقشه‌ی سه‌بعدی و گشت در کافه</h3><p>مشتری در کافه‌ی شما راه می‌رود، منو و موقعیت را می‌بیند و میز سبز را انتخاب می‌کند. چینش سالن را خودتان در ویرایشگر می‌سازید.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg><h3>بیعانه‌ی آنلاین</h3><p>برای ساعت‌های شلوغ یا گروه‌های بزرگ بیعانه بگیرید. میزی که بیعانه‌اش پرداخت نشود، خودکار آزاد می‌شود.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4zM8 9h8M8 12h5"/></svg><h3>پیامک تأیید و یادآوری</h3><p>مهمان همان لحظه پیامک تأیید و پیش از ساعت رزرو یادآوری می‌گیرد، با لینک پیگیری و لغو.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg><h3>داشبورد زنده‌ی کارکنان</h3><p>رسید، تمام شد، ثبت حضوری و فهرست انتظار؛ با هشدار مهمانی که بیشتر از وقتش مانده و رزرو بعدی منتظر است.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg><h3>بدون رزرو تکراری</h3><p>میز در حال رزرو چند دقیقه نگه داشته می‌شود، بین دو رزرو زمان آماده‌سازی هست و هر شماره سقف رزرو دارد.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V9l5-4 5 4v12M13 21V12l4-3 4 3v9M3 21h18"/></svg><h3>چند شعبه، یک پنل</h3><p>هر شعبه نقشه، ساعت کاری، روزهای تعطیل و لینک رزرو خودش را دارد و همه از یک حساب مدیریت می‌شوند.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3.2-6 6.5-6s6 2.5 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3.3 3 3.5 6"/></svg><h3>کارکنان و دسترسی‌ها</h3><p>مدیر شعبه، پذیرش و باریستا؛ هر کس با شماره‌ی خودش وارد می‌شود و فقط همان چیزی را می‌بیند که لازم دارد.</p></article><article><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><h3>گزارش و باشگاه مشتریان</h3><p>ساعت‌های شلوغ، درصد پرشدن میزها، مهمان‌های وفادار و کسانی که نیامدند، همه در یک نگاه.</p></article></div>
+    </section>
+    <section class="product platform-only">
+      <div class="product-copy"><span class="eyebrow dark"><i></i> ساخته‌شده برای کافه‌های مستقل</span><h2>هر کافه، تجربه‌ای با امضای خودش.</h2><p>اسم، لینک، ظرفیت، قوانین رزرو و نقشه‌ی میزها برای هر کافه اختصاصی است. مشتری برند شما را می‌بیند، نه یک سامانه‌ی عمومی را.</p><a class="dark-btn" href="/?new=1">ساختن کافه‌ی من</a></div>
       <div class="dashboard-preview">
         <div class="dash-top"><span>نمای نمونه پنل کافه</span><b>رزروهای امروز</b></div>
         <div class="stat-row"><div><small>مهمان امروز</small><strong>۳۴</strong></div><div><small>ظرفیت پرشده</small><strong>۷۲٪</strong></div><div><small>لغوشده</small><strong>۱</strong></div></div>
         <div class="reservations"><article><time>۱۹:۳۰</time><div><b>نیلوفر رضایی</b><span>۲ نفر · میز کنار پنجره</span></div><em>تأیید شده</em></article><article><time>۲۰:۰۰</time><div><b>امیرحسین عباسی</b><span>۴ نفر · سالن اصلی</span></div><em>تأیید شده</em></article><article><time>۲۰:۳۰</time><div><b>سارا کریمی</b><span>۳ نفر · تراس</span></div><em class="wait">در انتظار</em></article></div>
       </div>
     </section>
+    <section class="landing-steps platform-only" id="how">
+      <div class="landing-head"><span class="eyebrow dark"><i></i> راه‌اندازی</span><h2>سه قدم تا اولین رزرو آنلاین.</h2></div>
+      <ol><li><b>کافه را ثبت کنید</b><p>اسم کافه، شهر و شماره‌ی موبایل؛ با کد پیامکی وارد پنل می‌شوید.</p></li><li><b>میزها را بچینید</b><p>نقشه‌ی سالن را در ویرایشگر بکشید و ساعت کاری، ظرفیت و قوانین رزرو را تنظیم کنید.</p></li><li><b>لینک را پخش کنید</b><p>لینک رزرو را در اینستاگرام، گوگل‌مپ و ویترین بگذارید؛ رزروها در داشبورد می‌آیند.</p></li></ol>
+    </section>
+    <section class="landing-pricing platform-only" id="pricing">
+      <div class="landing-head"><span class="eyebrow dark"><i></i> قیمت</span><h2>یک اشتراک، همه‌ی امکانات.</h2><p>بدون کمیسیون از رزروها. قیمت برای هر شعبه‌ی فعال است و <span data-p="trialDays">۱۴</span> روز اول رایگان است.</p></div>
+      <p class="pricing-founding" data-founding hidden></p>
+      <div class="price-cards">
+        <article class="price-card"><span>ماهانه</span><h3><s data-p="monthlyList" hidden></s><b data-p="monthly">—</b><small>تومان در ماه</small></h3><ul><li>شعبه‌ی اول، همه‌ی امکانات</li><li data-p="extraBranchLine">هر شعبه‌ی دیگر ارزان‌تر</li><li data-p="smsLine">پیامک تأیید و یادآوری</li><li>پرداخت آنلاین یا کارت به کارت</li></ul><a class="primary-btn" href="/?new=1">شروع رایگان</a></article>
+        <article class="price-card featured"><span>سالانه <em data-p="annualSaving">—</em></span><h3><s data-p="annualList" hidden></s><b data-p="annual">—</b><small>تومان در سال</small></h3><ul><li data-p="annualLine">۱۲ ماه با قیمت ۱۰ ماه</li><li>همه‌ی امکانات ماهانه</li><li>یک بار پرداخت، بدون نگرانی تمدید</li><li data-p="smsPackLine" hidden></li></ul><a class="primary-btn" href="/?new=1">شروع رایگان</a></article>
+      </div>
+    </section>
+    <section class="landing-faq platform-only" id="faq">
+      <div class="landing-head"><span class="eyebrow dark"><i></i> سؤالات رایج</span><h2>پیش از شروع.</h2></div>
+      <div class="faq-list"><details><summary>دوره‌ی رایگان چطور است؟</summary><p><span data-p="trialDays">۱۴</span> روز همه‌ی امکانات را بدون پرداخت و بدون کارت بانکی دارید. اگر بعد از آن اشتراک را نخرید، ۳ روز مهلت دارید؛ بعد رزرو آنلاین مشتری‌ها متوقف می‌شود، ولی پنل و اطلاعات کافه سر جایش می‌ماند.</p></details><details><summary>از هر رزرو کمیسیون می‌گیرید؟</summary><p>نه. فقط اشتراک ماهانه یا سالانه را می‌پردازید و هر چند رزرو که بگیرید، چیزی اضافه نمی‌شود.</p></details><details><summary>مشتری برای رزرو باید اپ نصب کند؟</summary><p>نه. مشتری لینک رزرو کافه را در مرورگر گوشی باز می‌کند، روز و ساعت را می‌زند و میز را انتخاب می‌کند. ثبت‌نام هم لازم نیست؛ شماره‌ی موبایل کافی است.</p></details><details><summary>نقشه‌ی سه‌بعدی روی هر گوشی کار می‌کند؟</summary><p>روی گوشی‌ها و کامپیوترهای امروزی بله. اگر دستگاهی نمای سه‌بعدی را باز نکند، فهرست میزها نشان داده می‌شود و رزرو همچنان انجام می‌شود.</p></details><details><summary>اشتراک را چطور پرداخت کنم؟</summary><p>از داخل پنل کافه، آنلاین با هر کارت عضو شتاب یا کارت به کارت؛ ماهانه یا سالانه. پرداخت آنلاین همان لحظه اشتراک را تمدید می‌کند.</p></details><details><summary>پیامک‌ها هزینه‌ی جدا دارد؟</summary><p><span data-p="smsFaq">هر شعبه در هر ۳۰ روز ۳۰۰ پیامک تأیید و یادآوری دارد که جزو اشتراک است.</span></p></details><details><summary>چند شعبه دارم؛ قیمت چطور حساب می‌شود؟</summary><p>شعبه‌ی اول قیمت کامل دارد و هر شعبه‌ی فعال دیگر <span data-p="extraBranch">ارزان‌تر</span> حساب می‌شود. شعبه‌ای را که غیرفعال کنید، حساب نمی‌شود.</p></details></div>
+    </section>
+    <section class="landing-final platform-only">
+      <h2>میز بعدی کافه‌تان را آنلاین رزرو کنید.</h2>
+      <p><span data-p="trialDays">۱۴</span> روز رایگان، بدون کارت بانکی. اگر به کارتان نیامد، کافی است اشتراک را نخرید.</p>
+      <a class="primary-btn" href="/?new=1">راه‌اندازی کافه‌ی من <span>←</span></a>
+    </section>
   </main>
+  <footer class="landing-footer platform-only"><div class="brand"><span class="brand-mark">م</span><span>میزو</span></div><p>سامانه‌ی رزرو آنلاین میز برای کافه‌ها</p><p id="landingSupport" hidden></p><nav><a href="#pricing">قیمت</a><a href="#faq">سؤالات</a><a href="/?new=1">راه‌اندازی کافه</a></nav></footer>
 
   <dialog id="guestDialog" class="form-dialog guest-dialog" aria-labelledby="guestTitle"><span class="step-label" id="guestCafe">خوش آمدید</span><h2 id="guestTitle">پیش از ورود، خودتان را معرفی کنید</h2><p>تا میزبان کافه دم در با اسم خودتان به شما خوش‌آمد بگوید.</p><form id="guestForm" novalidate><label>اسم شما<input id="guestName" maxlength="40" autocomplete="given-name" placeholder="مثلاً سارا"></label><fieldset class="structure-picker guest-gender"><legend>شما را چطور صدا کنیم؟</legend><label><input type="radio" name="guestGender" value="female"><span><b>خانم</b></span></label><label><input type="radio" name="guestGender" value="male"><span><b>آقا</b></span></label></fieldset><p class="form-error" id="guestError" hidden></p><button class="primary-btn" type="submit">ورود به کافه</button></form><button type="button" class="guest-skip" id="guestSkip">بدون معرفی وارد می‌شوم</button></dialog>
   <dialog id="trackingDialog" class="form-dialog"><button class="dialog-close back-btn" aria-label="بازگشت">→ بازگشت</button><span class="step-label">پیگیری رزرو</span><h2>وضعیت رزروت را ببین</h2><p class="payment-return" id="paymentReturn" role="status" hidden></p><form id="trackingForm"><label>کد پیگیری<input id="trackingCode" maxlength="20" required placeholder="RMA-XXXXXX" dir="ltr"></label><label>شماره موبایل<input id="trackingMobile" inputmode="tel" maxlength="14" required placeholder="۰۹۱۲۱۲۳۴۵۶۷"></label><p class="form-error" id="trackingError" hidden></p><button class="primary-btn" type="submit">نمایش رزرو</button></form><div class="tracking-result" id="trackingResult" hidden></div></dialog>

@@ -349,3 +349,23 @@ export interface SaasOverview {
     createdAt: string;
   }[];
 }
+
+/** GET /api/pricing: the public price list on the sales page. Prices are in rials. */
+export interface Pricing {
+  unitPriceRials: number;
+  extraBranchPriceRials: number;
+  annualMonthsCharged: number;
+  annualPriceRials: number;
+  trialDays: number;
+  smsPerBranch: number;
+  smsPack: { size: number; priceRials: number } | null;
+  founding: {
+    discountPercent: number;
+    months: number;
+    cafes: number;
+    placesLeft: number;
+    priceRials: number;
+  } | null;
+  showcase: { url: string; name: string } | null;
+  supportPhone: string | null;
+}

@@ -1,6 +1,8 @@
 import { byId } from "./dom.js";
+import { pageParams } from "./state.js";
+import { showLanding } from "./landing.js";
 import { repaintFloor, startFloor } from "./floor3d/view.js";
-import { loadManagerSession } from "./manager.js";
+import { loadManagerSession, openManager } from "./manager.js";
 import { applyCafeProfile, fetchSettings, loadCafeProfile } from "./profile.js";
 
 export async function initializeApp() {
@@ -9,6 +11,9 @@ export async function initializeApp() {
     // No café to book: the page introduces Mizo to cafés instead.
     document.body.dataset.mode = "platform";
     byId("floorApp").hidden = true;
+    // The sales page's "start free" links (/?new=1) open the new café's setup at once.
+    if (pageParams.get("new") === "1") await openManager();
+    await showLanding();
     return;
   }
   applyCafeProfile(profile);

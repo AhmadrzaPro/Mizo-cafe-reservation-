@@ -61,6 +61,7 @@ import {
   renewSubscriptionDemo,
   submitSubscriptionTransfer,
   subscriptionPaymentOptions,
+  readPricing,
   subscriptionTerms,
   updateSubscription,
 } from "./subscription.js";
@@ -312,6 +313,10 @@ app.all("/api/saas/overview", async (c) =>
     ? methodNotAllowed()
     : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
 );
+
+// The public price list shown on the sales page.
+app.get("/api/pricing", (c) => readPricing(c.env));
+app.all("/api/pricing", methodNotAllowed);
 
 // Café setup and branches
 const readCafe = async (c) =>

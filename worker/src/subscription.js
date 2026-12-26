@@ -1,5 +1,5 @@
 import { paymentGateway } from "./gateway.js";
-import { reply } from "./http.js";
+import { reply, replyWithHeaders } from "./http.js";
 import { validCardNumber } from "./util/card.js";
 import { isDemo } from "./util/env.js";
 import { randomId } from "./util/ids.js";
@@ -601,4 +601,55 @@ export async function submitSubscriptionTransfer(db, session, body, options) {
       409,
     );
   return reply(await readSubscription(db, session.cafe_id, options));
+}
+
+/**
+ * The public price list for the sales page: what a café pays and gets, with the founding places
+ * still open. Prices are in rials. `showcase` is the booking link of a café shown as an example
+ * (SHOWCASE_CAFE), when that café exists; `supportPhone` is SUPPORT_PHONE.
+ * @param {import("./types").Env} env
+ */
+export async function readPricing(env) {
+  const terms = subscriptionTerms(env),
+    founding = await foundingStanding(env.DB, "", terms),
+    showcaseKey = String(env.SHOWCASE_CAFE || "")
+      .trim()
+      .toLowerCase(),
+    showcase = showcaseKey
+      ? await env.DB.prepare(
+          "SELECT COALESCE(NULLIF(link_slug,''),slug) AS link,name FROM cafes WHERE slug=? OR link_slug=? LIMIT 1",
+        )
+          .bind(showcaseKey, showcaseKey)
+          .first()
+      : null,
+    foundingOpen = terms.foundingDiscountPercent > 0 && founding.placesLeft > 0;
+  return replyWithHeaders(
+    {
+      unitPriceRials: terms.unitPriceRials,
+      extraBranchPriceRials: terms.extraBranchPriceRials,
+      annualMonthsCharged: terms.annualMonthsCharged,
+      annualPriceRials: terms.unitPriceRials * terms.annualMonthsCharged,
+      trialDays: terms.trialDays,
+      smsPerBranch: terms.smsPerBranch,
+      smsPack: terms.smsPackPriceRials
+        ? { size: terms.smsPackSize, priceRials: terms.smsPackPriceRials }
+        : null,
+      founding: foundingOpen
+        ? {
+            discountPercent: terms.foundingDiscountPercent,
+            months: terms.foundingMonths,
+            cafes: terms.foundingCafes,
+            placesLeft: founding.placesLeft,
+            // Rounded as a café's own fee is (pricedSubscription).
+            priceRials:
+              terms.unitPriceRials -
+              roundPrice((terms.unitPriceRials * terms.foundingDiscountPercent) / 100),
+          }
+        : null,
+      showcase: showcase ? { url: `/${showcase.link}`, name: showcase.name } : null,
+      supportPhone: String(env.SUPPORT_PHONE || "").trim() || null,
+    },
+    200,
+    { "cache-control": "public, max-age=60" },
+  );
 }

@@ -25,6 +25,8 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 | `SUBSCRIPTION_FOUNDING_MONTHS` | `12` | How long a café keeps the founding price after its first approved payment. |
 | `SUBSCRIPTION_ANNUAL_MONTHS_CHARGED` | `10` | A year paid at once costs this many months (1 to 12). |
 | `SUBSCRIPTION_TRIAL_DAYS` | `14` | Free trial of a new café, in days (1 to 365). |
+| `SHOWCASE_CAFE` | unset | Slug or link name of a café shown as an example on the sales page ("دیدن کافه‌ی نمونه"). Ignored if no such café exists. |
+| `SUPPORT_PHONE` | unset | Support and sales number shown in the sales page's footer. |
 | `SMS_MONTHLY_QUOTA_PER_BRANCH` | `300` | Booking messages (confirmations and reminders) a café may send in 30 days, per active branch. Past it they need credit added in the SaaS console. `0` turns the quota off. |
 | `SMS_PACK_SIZE` | `500` | Messages in one SMS pack the owner can buy online from the subscription dialog; they are added as credit. |
 | `SMS_PACK_PRICE_RIALS` | unset | Price of one SMS pack, in rials. Unset or `0` hides SMS packs; the platform owner can still add credit in the console. |

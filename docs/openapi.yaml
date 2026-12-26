@@ -1019,6 +1019,20 @@ paths:
         "409": { $ref: "#/components/responses/Error", description: "`payment_pending`, `nothing_to_pay`, `subscription_disabled`" }
         "503": { $ref: "#/components/responses/Error", description: "`card_transfer_not_configured`" }
 
+  /api/pricing:
+    get:
+      operationId: getPricing
+      tags: [Subscription]
+      summary: The public price list for the sales page
+      description: |
+        What a café pays and gets, from the platform's settings: the first and further branches'
+        monthly price, the annual price, the trial length, the SMS allowance and pack, the founding
+        offer while places remain (`null` once taken or switched off), the showcase café
+        (`SHOWCASE_CAFE`, when it exists) and the support number (`SUPPORT_PHONE`). Prices are in
+        rials. Cached for 60 seconds.
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+
   /api/subscription/pay:
     post:
       operationId: paySubscriptionOnline
