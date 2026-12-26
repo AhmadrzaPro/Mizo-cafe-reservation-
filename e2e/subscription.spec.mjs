@@ -11,6 +11,8 @@ test("a café pays its subscription card to card and the platform owner approves
   await page.goto(cafe.url);
   await page.getByRole("button", { name: "پنل مدیر کافه" }).first().click();
   await page.locator("#openSubscription").click();
+  // With online payment offered, card to card is the second way to pay.
+  await page.locator("#subscriptionCardPayment .card-transfer summary").click();
   await expect(page.locator("#subscriptionCardPayment .card-number")).toContainText(
     "6219 8619 3066 4833",
   );
@@ -40,6 +42,71 @@ test("a café pays its subscription card to card and the platform owner approves
   await page.getByRole("button", { name: "پنل مدیر کافه" }).first().click();
   await page.locator("#openSubscription").click();
   await expect(page.locator("#subscriptionStatus")).toHaveText("فعال");
+});
+
+test("a café pays a year online and buys an SMS pack, applied at once without review", async ({
+  page,
+  request,
+}) => {
+  // The bank: send the owner straight back to the callback with Status=OK.
+  const origin = test.info().project.use.baseURL;
+  await page.route("https://sandbox.zarinpal.com/**", (route) =>
+    route.fulfill({
+      status: 303,
+      headers: {
+        location: `${origin}/api/subscription/zarinpal/callback?Authority=${route.request().url().split("/").pop()}&Status=OK`,
+      },
+    }),
+  );
+  const cafe = await createCafe(request);
+  await signInOwner(page, cafe);
+  await page.goto(cafe.url);
+  await page.getByRole("button", { name: "پنل مدیر کافه" }).first().click();
+  await page.locator("#openSubscription").click();
+  await expect(page.locator("#subscriptionStatus")).toHaveText("دوره آزمایشی");
+  await expect(page.locator("#subscriptionCardPayment [data-pay-online]")).toHaveText(
+    "پرداخت آنلاین",
+  );
+  await page.locator("#subscriptionCardPayment input[name=months][value='12']").check();
+  await page.locator("#subscriptionCardPayment [data-pay-online]").click();
+  // Back from the bank, the subscription opens with the result.
+  await expect(page.locator("#subscriptionReturn")).toContainText("پرداخت با موفقیت انجام شد");
+  await expect(page.locator("#subscriptionStatus")).toHaveText("فعال");
+  await expect(page.locator("#subscriptionEvents")).toContainText("پرداخت آنلاین اشتراک");
+
+  const pack = page.locator("#subscriptionSmsPack");
+  await expect(pack).toContainText("۵۰۰ پیامک");
+  await pack.locator("select").selectOption("2");
+  await pack.locator("[data-buy-sms]").click();
+  await expect(page.locator("#subscriptionSms")).toContainText("۱٬۰۰۰");
+
+  // The platform owner sees both payments, already applied.
+  const console = await page
+    .context()
+    .browser()
+    .newContext({
+      extraHTTPHeaders: { "oai-authenticated-user-id": "platform-owner" },
+    });
+  const saas = await console.newPage();
+  await saas.goto("/saas-admin");
+  const rows = saas.locator(".saas-online-row", { hasText: cafe.name });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("بسته ۱٬۰۰۰ پیامکی");
+  await expect(rows.last()).toContainText("اشتراک سالانه");
+  await expect(saas.locator(".saas-payment-row", { hasText: cafe.name })).toHaveCount(0);
+  await console.close();
+});
+
+test("returning from the bank opens the subscription with the payment's result", async ({
+  page,
+  request,
+}) => {
+  const cafe = await createCafe(request);
+  await signInOwner(page, cafe);
+  await page.goto(`${cafe.url}${cafe.url.includes("?") ? "&" : "?"}subscription=failed`);
+  await expect(page.locator("#subscriptionDialog")).toBeVisible();
+  await expect(page.locator("#subscriptionReturn")).toContainText("پرداخت انجام نشد");
+  await expect(page).not.toHaveURL(/subscription=/);
 });
 
 test("after the grace period the café's online booking pauses and the owner is told", async ({

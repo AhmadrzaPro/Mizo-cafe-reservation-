@@ -5,7 +5,7 @@ import { wireManager } from "./manager.js";
 import { wireBranches } from "./branches.js";
 import { wireStaff } from "./staff.js";
 import { wireSms } from "./sms.js";
-import { wireSubscription } from "./subscription.js";
+import { showSubscriptionReturn, wireSubscription } from "./subscription.js";
 import { wireReports } from "./reports.js";
 import { wireLoyalty } from "./loyalty.js";
 import { wireControls } from "./controls.js";
@@ -34,4 +34,7 @@ wirePayments();
 wireFloor();
 wireBranchSwitch();
 
-initializeApp().then(showPaymentReturn);
+initializeApp().then(() => {
+  showPaymentReturn();
+  return showSubscriptionReturn();
+});

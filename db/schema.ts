@@ -331,6 +331,10 @@ export const subscriptionPayments = sqliteTable("subscription_payments", {
   amountRials: integer("amount_rials").notNull(),
   months: integer("months").notNull().default(1),
   founding: integer("founding").notNull().default(0),
+  kind: text("kind").notNull().default("subscription"),
+  smsCount: integer("sms_count").notNull().default(0),
+  authority: text("authority"),
+  error: text("error").notNull().default(""),
   method: text("method").notNull().default("card"),
   reference: text("reference").notNull(),
   cardLast4: text("card_last4"),
@@ -338,4 +342,4 @@ export const subscriptionPayments = sqliteTable("subscription_payments", {
   createdAt: text("created_at").notNull(),
   reviewedAt: text("reviewed_at"),
   reviewedBy: text("reviewed_by"),
-}, (table) => [index("idx_subscription_payments_status").on(table.status, table.createdAt), index("idx_subscription_payments_cafe").on(table.cafeId, table.createdAt)]);
+}, (table) => [index("idx_subscription_payments_status").on(table.status, table.createdAt), index("idx_subscription_payments_cafe").on(table.cafeId, table.createdAt), uniqueIndex("idx_subscription_payments_authority").on(table.method, table.authority)]);

@@ -3,7 +3,7 @@
 There are two flows of money, and they use different channels:
 
 - **Customers pay cafés deposits** through the payment gateway (ZarinPal). With many cafés, card transfers to each café could not be matched to who paid.
-- **Cafés pay the platform a subscription** card to card, approved by hand in the SaaS console.
+- **Cafés pay the platform a subscription** online through the same gateway, applied at once, or card to card, approved by hand in the SaaS console.
 
 ## Customer deposits (ZarinPal)
 
@@ -38,9 +38,14 @@ When it goes wrong:
 
 Set `ZARINPAL_SANDBOX=true`, enable deposits for a branch, then book and pay end to end. Then remove `ZARINPAL_SANDBOX` and set the production merchant ID.
 
-## Café subscriptions (card to card)
+## Café subscriptions
 
-Every café pays a monthly subscription to the platform. Set `SUBSCRIPTION_CARD_NUMBER` (16 digits, Luhn-checked) and optionally `SUBSCRIPTION_CARD_HOLDER`.
+Every café pays a monthly subscription to the platform, in either of two ways:
+
+- **Online**, through the gateway set for deposits (`PAYMENT_GATEWAY`, `ZARINPAL_MERCHANT_ID`). The payment is verified when the owner returns from the bank and applied at once, with no review. This is the main way to pay.
+- **Card to card**, to `SUBSCRIPTION_CARD_NUMBER` (16 digits, Luhn-checked; optionally `SUBSCRIPTION_CARD_HOLDER`). Each transfer waits for the platform owner's review.
+
+Set either or both. Owners who could pay either way see online payment first and card to card under "یا پرداخت کارت به کارت".
 
 ### Subscription price
 
@@ -50,14 +55,16 @@ Each setting is in [configuration.md](configuration.md); the defaults are:
 - **Each further active branch:** 4,000,000 toman, 20% off (`SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS`).
 - **Founding price:** 30% off the whole fee for the first 50 cafés to pay, for 12 months from their first approved payment. Until then a café sees the founding price while places remain; a transfer waiting for review at that price holds a place, and a rejected one frees it. A café that has paid at the full price no longer qualifies.
 - **A year at once:** 12 months for the price of 10. Approving it adds 365 days.
-- **Booking messages:** 300 confirmations and reminders per active branch in 30 days. Past the quota they are not sent (logged `skipped`, `monthly_quota`) unless the platform owner added credit in the SaaS console, for example after the café paid for a pack. Sign-in codes are not counted.
+- **Booking messages:** 300 confirmations and reminders per active branch in 30 days. Past the quota they are not sent (logged `skipped`, `monthly_quota`) unless the café has credit. Sign-in codes are not counted.
+- **SMS packs:** the owner buys extra messages online, `SMS_PACK_SIZE` (default 500) at `SMS_PACK_PRICE_RIALS` each, 1 to 10 packs at a time. They are added as credit at once and do not expire. Packs are offered only once their price is set and online payment works. The platform owner can also add credit by hand in the SaaS console.
 
 The platform owner reviews transfers in the SaaS console (`/saas-admin`), signed in by SMS to `SAAS_OWNER_MOBILE` (see [configuration.md](configuration.md#saas-console)).
 
 The subscription is required. A new café starts a trial at setup, of `SUBSCRIPTION_TRIAL_DAYS` (default 14). Owners cannot switch it off; to make a café free, switch its subscription off in the SaaS console, or set it active without an end date.
 
-1. **Paying.** The owner's subscription dialog shows the fee line by line, the SMS quota used, and the card. The owner picks a month or a year, transfers the amount, and reports the bank reference (and optionally the card's last 4 digits). Only one transfer per café can wait for review at a time.
-2. **Reviewing.** The SaaS console lists transfers awaiting review, and flags a bank reference used more than once.
+1. **Paying online.** The owner's subscription dialog shows the fee line by line and the SMS quota used. The owner picks a month or a year and presses "پرداخت آنلاین"; the server prices the payment and sends them to the bank. Back at `/api/subscription/zarinpal/callback`, the payment is claimed once and verified with the stored amount, then applied exactly as an approved transfer (below), and the owner's page opens the subscription with the result. If the bank's answer is lost, the owner is told to wait, and opening the same URL again verifies again. The console lists the latest online payments.
+2. **Paying card to card.** The owner transfers the amount and reports the bank reference (and optionally the card's last 4 digits). Only one transfer per café can wait for review at a time, and while it waits the owner cannot also pay online for the subscription (SMS packs still can be bought).
+3. **Reviewing transfers.** The SaaS console lists transfers awaiting review, and flags a bank reference used more than once.
    - **Approve:** the subscription becomes active and the paid period grows by 30 days (365 for a year), from today or from the current period's end if later. A café's first approved payment at the founding price starts its founding period.
    - **Reject:** recorded in the café's subscription history.
 
@@ -67,6 +74,6 @@ A trial (14 days by default) or paid period (30 days, or 365 for a year) that en
 
 - **Grace, 3 days:** the owner's panel shows a warning with the grace end date and a "Pay subscription" button. Booking stays open.
 - **After the grace:** public online booking pauses. The booking page says booking is temporarily paused, and `POST …/reservations` returns `409 online_booking_paused`. The staff panel, existing reservations, tracking, and phone and walk-in bookings keep working.
-- **Reopening:** approving a payment reopens booking at once.
+- **Reopening:** an online payment, or approving a transfer, reopens booking at once.
 
 The SaaS console shows past-due and paused cafés.

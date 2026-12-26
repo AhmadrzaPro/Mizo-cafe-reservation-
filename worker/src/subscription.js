@@ -1,3 +1,4 @@
+import { paymentGateway } from "./gateway.js";
 import { reply } from "./http.js";
 import { validCardNumber } from "./util/card.js";
 import { isDemo } from "./util/env.js";
@@ -18,6 +19,9 @@ export const SUBSCRIPTION_DEFAULTS = Object.freeze({
   annualMonthsCharged: 10,
   // Booking messages (confirmations and reminders) included per active branch in 30 days.
   smsPerBranch: 300,
+  // Extra messages sold online in packs; packs are off until their price is set.
+  smsPackSize: 500,
+  smsPackPriceRials: 0,
   trialDays: 14,
 });
 export const subscriptionUnitPriceRials = SUBSCRIPTION_DEFAULTS.unitPriceRials;
@@ -60,6 +64,8 @@ export function subscriptionTerms(env = {}) {
     ),
     // 0 switches the quota off.
     smsPerBranch: setting(env.SMS_MONTHLY_QUOTA_PER_BRANCH, d.smsPerBranch, 0, 1000000),
+    smsPackSize: setting(env.SMS_PACK_SIZE, d.smsPackSize, 1, 100000),
+    smsPackPriceRials: setting(env.SMS_PACK_PRICE_RIALS, d.smsPackPriceRials, 0),
     trialDays: setting(env.SUBSCRIPTION_TRIAL_DAYS, d.trialDays, 1, 365),
   };
 }
@@ -171,6 +177,60 @@ export const paymentAmount = (offer, months) =>
 export const paidDays = (months) => (months === 12 ? 365 : 30 * Math.max(1, months));
 
 /**
+ * What an approved payment does, as statements to run in one batch right after the one that marked
+ * it approved at `nowIso`. Each runs only if the payment is approved with that review time, so a
+ * repeated approval or callback cannot apply it twice. A subscription payment extends the paid
+ * period (from today, or from the current period's end if later) and starts the founding period
+ * of a café's first payment at the founding price; an SMS pack adds its messages as credit.
+ * @param {any} db @param {Record<string, any>} payment a subscription_payments row, with the
+ * café's current_period_ends_at @param {string} nowIso @param {SubscriptionTerms} terms
+ * @param {string} note the history entry's text
+ */
+export function settledPaymentStatements(db, payment, nowIso, terms, note) {
+  const approved =
+      "(SELECT status FROM subscription_payments WHERE id=?)='approved' AND (SELECT reviewed_at FROM subscription_payments WHERE id=?)=?",
+    guard = [payment.id, payment.id, nowIso],
+    amount = Number(payment.amount_rials),
+    event = (type) =>
+      db
+        .prepare(
+          `INSERT INTO subscription_events (id,cafe_id,type,from_plan,to_plan,amount_rials,note,created_at) SELECT ?,?,?,'standard','standard',?,?,? WHERE ${approved}`,
+        )
+        .bind(randomId("subevent"), payment.cafe_id, type, amount, note, nowIso, ...guard);
+  if (payment.kind === "sms")
+    return [
+      db
+        .prepare(
+          `INSERT INTO saas_subscriptions (cafe_id,enabled,plan,status,monthly_price_rials,sms_credit,created_at,updated_at) SELECT ?,0,'standard','inactive',0,?,?,? WHERE ${approved} ON CONFLICT(cafe_id) DO UPDATE SET sms_credit=sms_credit+excluded.sms_credit,updated_at=excluded.updated_at`,
+        )
+        .bind(payment.cafe_id, Number(payment.sms_count), nowIso, nowIso, ...guard),
+      event("sms_pack"),
+    ];
+  const months = Number(payment.months || 1),
+    now = Date.parse(nowIso),
+    currentEnd = Date.parse(payment.current_period_ends_at || ""),
+    start = Number.isFinite(currentEnd) && currentEnd > now ? currentEnd : now,
+    periodEnd = new Date(start + paidDays(months) * DAY).toISOString(),
+    monthly = Math.round(amount / (months === 12 ? terms.annualMonthsCharged : months)),
+    foundingEnd = new Date(now);
+  foundingEnd.setUTCMonth(foundingEnd.getUTCMonth() + terms.foundingMonths);
+  return [
+    db
+      .prepare(
+        // An upsert, so a café without a subscription record still gets the period it paid for.
+        `INSERT INTO saas_subscriptions (cafe_id,enabled,plan,status,monthly_price_rials,trial_ends_at,current_period_ends_at,created_at,updated_at) SELECT ?,1,'standard','active',?,NULL,?,?,? WHERE ${approved} ON CONFLICT(cafe_id) DO UPDATE SET enabled=1,status='active',monthly_price_rials=excluded.monthly_price_rials,current_period_ends_at=excluded.current_period_ends_at,updated_at=excluded.updated_at`,
+      )
+      .bind(payment.cafe_id, monthly, periodEnd, nowIso, nowIso, ...guard),
+    db
+      .prepare(
+        `UPDATE saas_subscriptions SET founding_until=? WHERE cafe_id=? AND founding_until IS NULL AND ?=1 AND ${approved}`,
+      )
+      .bind(foundingEnd.toISOString(), payment.cafe_id, Number(payment.founding || 0), ...guard),
+    event(payment.method === "card" ? "payment_card" : "payment_online"),
+  ];
+}
+
+/**
  * Whether a café pays the founding price: while its founding period runs, or, before its first
  * approved payment, while founding places remain. Places count the cafés that have the price and
  * other cafés whose founding-price transfer waits for review.
@@ -180,7 +240,7 @@ export const paidDays = (months) => (months === 12 ? 365 : 30 * Math.max(1, mont
 export async function foundingStanding(db, cafeId, terms, now = Date.now()) {
   const row = await db
       .prepare(
-        "SELECT (SELECT founding_until FROM saas_subscriptions WHERE cafe_id=?) AS until,(SELECT COUNT(*) FROM subscription_payments WHERE cafe_id=? AND status='approved') AS approved,(SELECT COUNT(*) FROM saas_subscriptions WHERE founding_until IS NOT NULL) + (SELECT COUNT(DISTINCT cafe_id) FROM subscription_payments WHERE status='submitted' AND founding=1 AND cafe_id!=? AND cafe_id NOT IN (SELECT cafe_id FROM saas_subscriptions WHERE founding_until IS NOT NULL)) AS taken",
+        "SELECT (SELECT founding_until FROM saas_subscriptions WHERE cafe_id=?) AS until,(SELECT COUNT(*) FROM subscription_payments WHERE cafe_id=? AND status='approved' AND kind='subscription') AS approved,(SELECT COUNT(*) FROM saas_subscriptions WHERE founding_until IS NOT NULL) + (SELECT COUNT(DISTINCT cafe_id) FROM subscription_payments WHERE status='submitted' AND founding=1 AND cafe_id!=? AND cafe_id NOT IN (SELECT cafe_id FROM saas_subscriptions WHERE founding_until IS NOT NULL)) AS taken",
       )
       .bind(cafeId, cafeId, cafeId)
       .first(),
@@ -237,10 +297,12 @@ export function subscriptionPaymentOptions(env) {
   return {
     card: cardNumber ? { cardNumber, cardHolder: env.SUBSCRIPTION_CARD_HOLDER || "" } : null,
     demo: isDemo(env),
+    // How the owner pays online: through the gateway, simulated in demo mode, or not at all.
+    online: paymentGateway(env)?.name || (isDemo(env) ? "demo" : "none"),
     terms: subscriptionTerms(env),
   };
 }
-/** @typedef {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean, terms?: SubscriptionTerms }} SubscriptionOptions */
+/** @typedef {{ card?: { cardNumber: string, cardHolder: string } | null, demo?: boolean, online?: string, terms?: SubscriptionTerms }} SubscriptionOptions */
 /** @param {any} db @param {string} cafeId @param {SubscriptionOptions} [options] */
 export async function readSubscription(db, cafeId, options = {}) {
   const terms = options.terms || subscriptionTerms(),
@@ -303,6 +365,10 @@ export async function readSubscription(db, cafeId, options = {}) {
     payment: {
       card: options.card || null,
       demo: Boolean(options.demo),
+      online: options.online || "none",
+      smsPack: terms.smsPackPriceRials
+        ? { size: terms.smsPackSize, priceRials: terms.smsPackPriceRials }
+        : null,
       pending: pendingRow
         ? {
             id: pendingRow.id,

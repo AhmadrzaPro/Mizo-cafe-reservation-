@@ -1,8 +1,8 @@
 import { saasSession } from "./auth/saas.js";
 import { reply } from "./http.js";
 import {
-  paidDays,
   pricedSubscription,
+  settledPaymentStatements,
   subscriptionStanding,
   subscriptionTerms,
 } from "./subscription.js";
@@ -88,6 +88,12 @@ export async function readSaasOverview(db, terms = subscriptionTerms()) {
       "SELECT p.id,p.cafe_id,p.amount_rials,p.months,p.founding,p.reference,p.card_last4,p.created_at,c.name AS cafe_name,(SELECT COUNT(*) FROM subscription_payments d WHERE d.reference=p.reference AND d.id!=p.id) AS duplicates FROM subscription_payments p JOIN cafes c ON c.id=p.cafe_id WHERE p.status='submitted' ORDER BY p.created_at",
     )
     .all();
+  // Online payments are applied without review; the latest are listed for the platform owner.
+  const online = await db
+    .prepare(
+      "SELECT p.id,p.amount_rials,p.months,p.kind,p.sms_count,p.reference,p.reviewed_at,c.name AS cafe_name FROM subscription_payments p JOIN cafes c ON c.id=p.cafe_id WHERE p.status='approved' AND p.method!='card' ORDER BY p.reviewed_at DESC LIMIT 10",
+    )
+    .all();
   return {
     unitPriceRials: terms.unitPriceRials,
     terms: {
@@ -99,7 +105,19 @@ export async function readSaasOverview(db, terms = subscriptionTerms()) {
       foundingPlacesLeft: placesLeft,
       annualMonthsCharged: terms.annualMonthsCharged,
       smsPerBranch: terms.smsPerBranch,
+      smsPackSize: terms.smsPackSize,
+      smsPackPriceRials: terms.smsPackPriceRials,
     },
+    onlinePayments: (online.results || []).map((row) => ({
+      id: row.id,
+      cafeName: row.cafe_name,
+      amountRials: Number(row.amount_rials),
+      kind: row.kind,
+      months: Number(row.months),
+      smsCount: Number(row.sms_count),
+      reference: row.reference,
+      paidAt: row.reviewed_at,
+    })),
     pendingPayments: (pending.results || []).map((row) => ({
       id: row.id,
       cafeId: row.cafe_id,
@@ -204,9 +222,8 @@ export async function addSmsCredit(db, cafeId, body, terms = subscriptionTerms()
   return reply(await readSaasOverview(db, terms));
 }
 
-// The platform owner's decision on a café's card-to-card subscription payment. Approving extends
-// the paid period (30 days a month, 365 for a year) from today, or from the current period's end if
-// later. A café's first approved payment at the founding price starts its founding period.
+// The platform owner's decision on a café's card-to-card subscription payment. Approving applies it
+// (settledPaymentStatements): the paid period grows by 30 days a month, 365 for a year.
 /** @param {any} db @param {{ id: string }} admin @param {string} paymentId @param {boolean} approve */
 export async function reviewSubscriptionPayment(
   db,
@@ -250,38 +267,15 @@ export async function reviewSubscriptionPayment(
     if (!result.meta?.changes) return alreadyReviewed();
     return reply(await readSaasOverview(db, terms));
   }
-  const currentEnd = Date.parse(payment.current_period_ends_at || ""),
-    start = Number.isFinite(currentEnd) && currentEnd > now.getTime() ? currentEnd : now.getTime(),
-    periodEnd = new Date(start + paidDays(Number(payment.months || 1)) * 86400000).toISOString(),
-    foundingEnd = new Date(now);
-  foundingEnd.setUTCMonth(foundingEnd.getUTCMonth() + terms.foundingMonths);
   const [result] = await db.batch([
     review,
-    db
-      .prepare(
-        // An upsert, so a café without a subscription record still gets the period it paid for.
-        "INSERT INTO saas_subscriptions (cafe_id,enabled,plan,status,monthly_price_rials,trial_ends_at,current_period_ends_at,created_at,updated_at) SELECT ?,1,'standard','active',?,NULL,?,?,? WHERE changes()=1 ON CONFLICT(cafe_id) DO UPDATE SET enabled=1,status='active',current_period_ends_at=excluded.current_period_ends_at,updated_at=excluded.updated_at",
-      )
-      .bind(payment.cafe_id, Number(payment.amount_rials), periodEnd, nowIso, nowIso),
-    db
-      .prepare(
-        "UPDATE saas_subscriptions SET founding_until=? WHERE cafe_id=? AND founding_until IS NULL AND ?=1 AND changes()=1",
-      )
-      .bind(foundingEnd.toISOString(), payment.cafe_id, Number(payment.founding || 0)),
-    db
-      .prepare(
-        "INSERT INTO subscription_events (id,cafe_id,type,from_plan,to_plan,amount_rials,note,created_at) SELECT ?,?,'payment_card','standard','standard',?,?,? WHERE (SELECT status FROM subscription_payments WHERE id=?)='approved' AND (SELECT reviewed_at FROM subscription_payments WHERE id=?)=?",
-      )
-      .bind(
-        randomId("subevent"),
-        payment.cafe_id,
-        Number(payment.amount_rials),
-        `کارت به کارت ${Number(payment.months) === 12 ? "سالانه" : "ماهانه"} · پیگیری ${payment.reference}`,
-        nowIso,
-        payment.id,
-        payment.id,
-        nowIso,
-      ),
+    ...settledPaymentStatements(
+      db,
+      payment,
+      nowIso,
+      terms,
+      `کارت به کارت ${Number(payment.months) === 12 ? "سالانه" : "ماهانه"} · پیگیری ${payment.reference}`,
+    ),
   ]);
   if (!result.meta?.changes) return alreadyReviewed();
   return reply(await readSaasOverview(db, terms));

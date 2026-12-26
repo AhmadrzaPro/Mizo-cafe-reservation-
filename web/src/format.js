@@ -1,4 +1,6 @@
 export const faDigits = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+/** A count with Persian digits and thousands separators. @param {number} n */
+export const faCount = (n) => new Intl.NumberFormat("fa-IR").format(Number(n));
 /** Rials as Persian toman, e.g. 4900000 → "۴۹۰٬۰۰۰ تومان". */
 export const formatToman = (rials) =>
   `${new Intl.NumberFormat("fa-IR").format(Math.round(Number(rials || 0) / 10))} تومان`;

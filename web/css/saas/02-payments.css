@@ -52,3 +52,29 @@
 .saas-cafe-row .saas-warning {
   color: #a3412e;
 }
+.saas-online-list {
+  display: grid;
+  gap: 8px;
+}
+.saas-online-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  background: #f4f8f5;
+  border: 1px solid #d3e4d9;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.saas-online-row h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.saas-online-row p {
+  margin: 2px 0;
+  color: #5d6d62;
+  font-size: 13px;
+}
+.saas-online-row b {
+  color: #2f6b4a;
+}

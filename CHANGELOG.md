@@ -22,6 +22,8 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - Set `SAAS_OWNER_MOBILE` to the platform owner's mobile to sign in to the SaaS console by SMS on any host, Cloudflare Workers included. Until it is set, the console stays closed there.
 - Apply `0025_subscription_pricing.sql` with the Worker: it adds each café's founding-price end and SMS credit, and marks transfers priced at the founding discount.
 - **The subscription price changes:** 5,000,000 toman a month for the first branch and 4,000,000 for each further one, with 30% off for the first 50 cafés to pay (12 months), and a year for the price of 10 months. Set the `SUBSCRIPTION_…` variables to keep other prices. Transfers already waiting keep the amount they were reported with.
+- Apply `0026_online_subscription_payments.sql` with the Worker: it lets subscription payments be made online and be SMS packs.
+- With `PAYMENT_GATEWAY` and `ZARINPAL_MERCHANT_ID` set, owners pay the subscription online and it is applied without review. Set `SMS_PACK_PRICE_RIALS` (and optionally `SMS_PACK_SIZE`, default 500) to sell SMS packs. Make one sandbox payment of each first.
 - Booking messages are limited to 300 per active branch in 30 days (`SMS_MONTHLY_QUOTA_PER_BRANCH`, `0` for no limit); add credit for a café in the SaaS console.
 - Optional: `SUBSCRIPTION_TRIAL_DAYS` (default 14) sets a new café's trial. Existing trials keep their end date.
 - Apply `0023_cafe_visitors.sql` with the Worker: it adds the `cafe_visitors` table of visitors who say who they are on a café's page.
@@ -31,6 +33,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- Owners pay the subscription online through ZarinPal, a month or a year, and it is extended at once when they return from the bank; card to card stays as a second way. They can also buy SMS packs online. The SaaS console lists the latest online payments.
 - Subscription pricing: further branches at a discount, a founding price for the first cafés to pay, paying a year at once, and a monthly quota of booking messages per branch with credit the platform owner adds in the SaaS console. The owner's subscription dialog shows the fee line by line and the messages used; the SMS center shows the quota too.
 - The SaaS console (`/saas-admin`) signs the platform owner in with a one-time code sent by SMS to `SAAS_OWNER_MOBILE`, so it works on any host. It was usable only on a host that signs users in itself (`SAAS_ADMIN_AUTH=oai-header`), and stayed closed on Cloudflare Workers, where no transfer could be approved. Sessions last 12 hours and have a sign-out button.
 - The subscription's price per branch and the trial length are set with `SUBSCRIPTION_BRANCH_PRICE_RIALS` and `SUBSCRIPTION_TRIAL_DAYS`.
