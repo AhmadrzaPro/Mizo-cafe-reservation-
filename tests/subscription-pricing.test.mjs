@@ -38,18 +38,19 @@ async function platform(env = {}) {
   return { ...f, cafe, overview, review };
 }
 
-test("defaults: 5,000,000 toman for the first branch, 20% off each further one", () => {
+test("defaults: 7,000,000 toman for the first branch, 20% off each further one, no founding price", () => {
   const terms = subscriptionTerms({});
-  assert.equal(terms.unitPriceRials, 50000000);
-  assert.equal(terms.extraBranchPriceRials, 40000000);
+  assert.equal(terms.foundingCafes, 0);
+  assert.equal(terms.unitPriceRials, 70000000);
+  assert.equal(terms.extraBranchPriceRials, 56000000);
   assert.deepEqual(
     [0, 1, 3].map((n) => pricedSubscription(n, terms).monthlyPriceRials),
-    [0, 50000000, 130000000],
+    [0, 70000000, 182000000],
   );
   const founding = pricedSubscription(3, terms, true);
-  assert.equal(founding.foundingDiscountRials, 39000000);
-  assert.equal(founding.monthlyPriceRials, 91000000);
-  assert.equal(founding.annualPriceRials, 910000000);
+  assert.equal(founding.foundingDiscountRials, 54600000);
+  assert.equal(founding.monthlyPriceRials, 127400000);
+  assert.equal(founding.annualPriceRials, 1274000000);
   // The extra-branch price follows a changed base price unless set on its own.
   assert.equal(
     subscriptionTerms({ SUBSCRIPTION_BRANCH_PRICE_RIALS: "30000000" }).extraBranchPriceRials,
@@ -64,7 +65,7 @@ test("defaults: 5,000,000 toman for the first branch, 20% off each further one",
 test("a further active branch is charged at the extra-branch price", async () => {
   const f = await platform({ SUBSCRIPTION_FOUNDING_CAFES: "0" }),
     c = await f.cafe();
-  assert.equal((await c.read()).monthlyPriceRials, 50000000);
+  assert.equal((await c.read()).monthlyPriceRials, 70000000);
   const added = await f.call("/api/branches", {
     method: "POST",
     cookie: c.owner,
@@ -73,8 +74,8 @@ test("a further active branch is charged at the extra-branch price", async () =>
   assert.equal(added.status, 201);
   const data = await c.read();
   assert.equal(data.activeBranchCount, 2);
-  assert.equal(data.extraBranchPriceRials, 40000000);
-  assert.equal(data.monthlyPriceRials, 90000000);
+  assert.equal(data.extraBranchPriceRials, 56000000);
+  assert.equal(data.monthlyPriceRials, 126000000);
   assert.equal(data.sms.quota, 600);
 });
 
@@ -87,13 +88,13 @@ test("the founding price goes to the first cafés to pay, for its months, then e
     const data = await c.read();
     assert.equal(data.founding.active, true);
     assert.equal(data.founding.placesLeft, 1);
-    assert.equal(data.monthlyPriceRials, 35000000);
+    assert.equal(data.monthlyPriceRials, 49000000);
   }
   // A transfer waiting at the founding price holds the place.
-  assert.equal((await first.pay("111111")).data.payment.pending.amountRials, 35000000);
+  assert.equal((await first.pay("111111")).data.payment.pending.amountRials, 49000000);
   const waiting = await second.read();
   assert.equal(waiting.founding.active, false);
-  assert.equal(waiting.monthlyPriceRials, 50000000);
+  assert.equal(waiting.monthlyPriceRials, 70000000);
   const [pending] = (await f.overview()).pendingPayments;
   assert.equal(pending.founding, true);
 
@@ -108,11 +109,11 @@ test("the founding price goes to the first cafés to pay, for its months, then e
   const data = await first.read();
   const months = (Date.parse(data.founding.until) - Date.now()) / (30.4 * DAY);
   assert.ok(months > 11.8 && months < 12.2, String(months));
-  assert.equal(data.monthlyPriceRials, 35000000);
+  assert.equal(data.monthlyPriceRials, 49000000);
   assert.equal((await second.read()).founding.active, false);
   const cafes = (await f.overview()).cafes;
   assert.equal(cafes.find((c) => c.name === "اولی").founding, true);
-  assert.equal(cafes.find((c) => c.name === "دومی").monthlyPriceRials, 50000000);
+  assert.equal(cafes.find((c) => c.name === "دومی").monthlyPriceRials, 70000000);
 
   // Once it ends, the café pays the full price.
   f.DB.raw
@@ -120,17 +121,17 @@ test("the founding price goes to the first cafés to pay, for its months, then e
     .run(new Date(Date.now() - DAY).toISOString());
   const ended = await first.read();
   assert.equal(ended.founding.active, false);
-  assert.equal(ended.monthlyPriceRials, 50000000);
+  assert.equal(ended.monthlyPriceRials, 70000000);
 });
 
 test("a year paid at once costs ten months and adds 365 days", async () => {
   const f = await platform({ SUBSCRIPTION_FOUNDING_CAFES: "0" }),
     c = await f.cafe();
   const before = await c.read();
-  assert.equal(before.annualPriceRials, 500000000);
+  assert.equal(before.annualPriceRials, 700000000);
   assert.equal(before.annualMonthsCharged, 10);
   const pending = (await c.pay("333333", 12)).data.payment.pending;
-  assert.equal(pending.amountRials, 500000000);
+  assert.equal(pending.amountRials, 700000000);
   assert.equal(pending.months, 12);
   assert.equal((await f.overview()).pendingPayments[0].months, 12);
   await f.review(pending.id, "approve");

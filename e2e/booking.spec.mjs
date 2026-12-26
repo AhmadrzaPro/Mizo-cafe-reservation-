@@ -64,18 +64,19 @@ test("the sales page shows the platform's prices and starts a café's free trial
   page,
 }) => {
   await page.goto("/");
-  // Prices come from the server's settings: 5,000,000 toman, 30% off for the first cafés.
-  await expect(page.locator(".platform-card [data-p=fromPrice]")).toHaveText("۳٬۵۰۰٬۰۰۰ تومان");
+  // Prices come from the server's settings: 7,000,000 toman, with no founding discount.
+  await expect(page.locator(".platform-card [data-p=fromPrice]")).toHaveText("۷٬۰۰۰٬۰۰۰ تومان");
   const monthly = page.locator(".price-card").first(),
     annual = page.locator(".price-card.featured");
-  await expect(monthly.locator("[data-p=monthly]")).toHaveText("۳٬۵۰۰٬۰۰۰");
-  await expect(monthly.locator("s")).toHaveText("۵٬۰۰۰٬۰۰۰ تومان");
-  await expect(monthly).toContainText("هر شعبه‌ی دیگر ۴٬۰۰۰٬۰۰۰ تومان در ماه");
+  await expect(monthly.locator("[data-p=monthly]")).toHaveText("۷٬۰۰۰٬۰۰۰");
+  await expect(monthly.locator("s")).toBeHidden();
+  await expect(monthly).toContainText("هر شعبه‌ی دیگر ۵٬۶۰۰٬۰۰۰ تومان در ماه");
   await expect(monthly).toContainText("۳۰۰ پیامک تأیید و یادآوری در ماه برای هر شعبه");
-  await expect(annual.locator("[data-p=annual]")).toHaveText("۳۵٬۰۰۰٬۰۰۰");
+  await expect(annual.locator("[data-p=annual]")).toHaveText("۷۰٬۰۰۰٬۰۰۰");
   await expect(annual).toContainText("۲ ماه رایگان");
   await expect(annual).toContainText("بسته‌ی ۵۰۰ پیامکی: ۵۰۰٬۰۰۰ تومان");
-  await expect(page.locator(".pricing-founding")).toContainText("۳۰٪ تخفیف به مدت ۱۲ ماه");
+  await expect(page.locator(".pricing-founding")).toBeHidden();
+  await expect(page.locator(".landing-founding")).toBeHidden();
   await expect(page.locator("#landingSupport")).toHaveText("پشتیبانی و فروش: ۰۲۱-۹۱۰۰۱۲۳۴");
   // The FAQ answers with the same numbers.
   const sms = page.locator(".faq-list details", { hasText: "پیامک‌ها هزینه‌ی جدا دارد؟" });
@@ -85,6 +86,32 @@ test("the sales page shows the platform's prices and starts a café's free trial
   await page.locator(".hero-actions .primary-btn").click();
   await expect(page).toHaveURL(/\?new=1$/);
   await expect(page.locator("#setupDialog")).toBeVisible();
+});
+
+test("while founding places are open, the sales page shows the founding price", async ({
+  page,
+}) => {
+  await page.route("**/api/pricing", async (route) => {
+    const pricing = await (await route.fetch()).json();
+    pricing.founding = {
+      discountPercent: 30,
+      months: 12,
+      cafes: 50,
+      placesLeft: 12,
+      priceRials: 49000000,
+    };
+    await route.fulfill({ json: pricing });
+  });
+  await page.goto("/");
+  await expect(page.locator(".platform-card [data-p=fromPrice]")).toHaveText("۴٬۹۰۰٬۰۰۰ تومان");
+  await expect(page.locator(".landing-founding")).toContainText("۱۲ جای خالی");
+  const monthly = page.locator(".price-card").first();
+  await expect(monthly.locator("[data-p=monthly]")).toHaveText("۴٬۹۰۰٬۰۰۰");
+  await expect(monthly.locator("s")).toHaveText("۷٬۰۰۰٬۰۰۰ تومان");
+  await expect(page.locator(".price-card.featured [data-p=annual]")).toHaveText("۴۹٬۰۰۰٬۰۰۰");
+  await expect(page.locator(".pricing-founding")).toContainText(
+    "قیمت ویژه‌ی ۵۰ کافه‌ی اول: ۳۰٪ تخفیف به مدت ۱۲ ماه · ۱۲ جا باقی مانده",
+  );
 });
 
 test("a table tapped in 3D is held while the form is filled in, and given back on closing", async ({

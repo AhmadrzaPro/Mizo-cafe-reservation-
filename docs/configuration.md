@@ -18,9 +18,9 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 | `ZARINPAL_SANDBOX` | off | `true` uses `sandbox.zarinpal.com`. |
 | `SUBSCRIPTION_CARD_NUMBER` | — | The platform's 16-digit card, shown to café owners paying their subscription. |
 | `SUBSCRIPTION_CARD_HOLDER` | — | The card holder's name shown beside it. |
-| `SUBSCRIPTION_BRANCH_PRICE_RIALS` | `50000000` | Monthly price of a café's first active branch, in rials (50,000,000 rials = 5,000,000 toman). |
-| `SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS` | 80% of the above | Monthly price of each further active branch, in rials (default 40,000,000). |
-| `SUBSCRIPTION_FOUNDING_CAFES` | `50` | How many cafés get the founding price. `0` turns it off. See [payments.md](payments.md#subscription-price). |
+| `SUBSCRIPTION_BRANCH_PRICE_RIALS` | `70000000` | Monthly price of a café's first active branch, in rials (70,000,000 rials = 7,000,000 toman). |
+| `SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS` | 80% of the above | Monthly price of each further active branch, in rials (default 56,000,000). |
+| `SUBSCRIPTION_FOUNDING_CAFES` | `0` (off) | How many cafés get the founding price, for example `50`. `0` turns it off; cafés that already have it keep it until it ends. See [payments.md](payments.md#subscription-price). |
 | `SUBSCRIPTION_FOUNDING_DISCOUNT_PERCENT` | `30` | The founding discount, 0 to 90. |
 | `SUBSCRIPTION_FOUNDING_MONTHS` | `12` | How long a café keeps the founding price after its first approved payment. |
 | `SUBSCRIPTION_ANNUAL_MONTHS_CHARGED` | `10` | A year paid at once costs this many months (1 to 12). |

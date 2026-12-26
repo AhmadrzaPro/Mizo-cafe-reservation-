@@ -140,7 +140,7 @@ test("the platform console lists cafés as text, shows the price and saves a caf
   const saas = await console.newPage();
   await saas.goto("/saas-admin");
   await expect(saas.locator("#saasUnitPrice")).toHaveText(
-    "۵٬۰۰۰٬۰۰۰ تومان شعبه اول · ۴٬۰۰۰٬۰۰۰ تومان هر شعبه دیگر",
+    "۷٬۰۰۰٬۰۰۰ تومان شعبه اول · ۵٬۶۰۰٬۰۰۰ تومان هر شعبه دیگر",
   );
   await expect(saas.locator("#saasTerms")).toContainText("سالانه: ۱۲ ماه با قیمت ۱۰ ماه");
   const row = saas.locator(".saas-cafe-row", { hasText: cafe.name });
