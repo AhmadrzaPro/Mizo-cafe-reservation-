@@ -23,6 +23,8 @@ export interface Env {
   SUBSCRIPTION_ANNUAL_MONTHS_CHARGED?: string;
   SMS_MONTHLY_QUOTA_PER_BRANCH?: string;
   SMS_PACK_SIZE?: string;
+  SHOWCASE_CAFE?: string;
+  SUPPORT_PHONE?: string;
   SMS_PACK_PRICE_RIALS?: string;
   SAAS_OWNER_MOBILE?: string;
   /** "zarinpal" to take deposits through ZarinPal. */

@@ -60,6 +60,33 @@ test("without a café the page introduces Mizo, and no floor is loaded", async (
   expect(engine).toEqual([]);
 });
 
+test("the sales page shows the platform's prices and starts a café's free trial", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // Prices come from the server's settings: 5,000,000 toman, 30% off for the first cafés.
+  await expect(page.locator(".platform-card [data-p=fromPrice]")).toHaveText("۳٬۵۰۰٬۰۰۰ تومان");
+  const monthly = page.locator(".price-card").first(),
+    annual = page.locator(".price-card.featured");
+  await expect(monthly.locator("[data-p=monthly]")).toHaveText("۳٬۵۰۰٬۰۰۰");
+  await expect(monthly.locator("s")).toHaveText("۵٬۰۰۰٬۰۰۰ تومان");
+  await expect(monthly).toContainText("هر شعبه‌ی دیگر ۴٬۰۰۰٬۰۰۰ تومان در ماه");
+  await expect(monthly).toContainText("۳۰۰ پیامک تأیید و یادآوری در ماه برای هر شعبه");
+  await expect(annual.locator("[data-p=annual]")).toHaveText("۳۵٬۰۰۰٬۰۰۰");
+  await expect(annual).toContainText("۲ ماه رایگان");
+  await expect(annual).toContainText("بسته‌ی ۵۰۰ پیامکی: ۵۰۰٬۰۰۰ تومان");
+  await expect(page.locator(".pricing-founding")).toContainText("۳۰٪ تخفیف به مدت ۱۲ ماه");
+  await expect(page.locator("#landingSupport")).toHaveText("پشتیبانی و فروش: ۰۲۱-۹۱۰۰۱۲۳۴");
+  // The FAQ answers with the same numbers.
+  const sms = page.locator(".faq-list details", { hasText: "پیامک‌ها هزینه‌ی جدا دارد؟" });
+  await sms.locator("summary").click();
+  await expect(sms).toContainText("بسته‌ی ۵۰۰ پیامکی را ۵۰۰٬۰۰۰ تومان بخرید");
+
+  await page.locator(".hero-actions .primary-btn").click();
+  await expect(page).toHaveURL(/\?new=1$/);
+  await expect(page.locator("#setupDialog")).toBeVisible();
+});
+
 test("a table tapped in 3D is held while the form is filled in, and given back on closing", async ({
   page,
   request,

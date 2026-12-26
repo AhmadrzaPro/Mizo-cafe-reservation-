@@ -58,6 +58,7 @@ export interface ElementIds {
   "depositPeakStart": HTMLInputElement;
   "editCafeProfile": HTMLButtonElement;
   "experience": HTMLElement;
+  "faq": HTMLElement;
   "features": HTMLElement;
   "floorApp": HTMLElement;
   "floorBranch": HTMLSelectElement;
@@ -116,6 +117,7 @@ export interface ElementIds {
   "guestName": HTMLInputElement;
   "guestSkip": HTMLButtonElement;
   "guestTitle": HTMLElement;
+  "how": HTMLElement;
   "jalaliCancel": HTMLButtonElement;
   "jalaliDays": HTMLElement;
   "jalaliMonthTitle": HTMLElement;
@@ -123,6 +125,8 @@ export interface ElementIds {
   "jalaliPicker": HTMLDialogElement;
   "jalaliPrev": HTMLButtonElement;
   "jalaliToday": HTMLButtonElement;
+  "landingShowcase": HTMLAnchorElement;
+  "landingSupport": HTMLElement;
   "logoutEverywhere": HTMLButtonElement;
   "logoutManager": HTMLButtonElement;
   "loyaltyAdjustDialog": HTMLDialogElement;
@@ -204,6 +208,7 @@ export interface ElementIds {
   "paymentsPaid": HTMLElement;
   "paymentsPending": HTMLElement;
   "paymentsRefunded": HTMLElement;
+  "pricing": HTMLElement;
   "processSms": HTMLButtonElement;
   "refreshLoyalty": HTMLButtonElement;
   "refreshPayments": HTMLButtonElement;

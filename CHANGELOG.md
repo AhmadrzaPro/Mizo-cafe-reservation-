@@ -33,6 +33,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- The site without a café is now a sales page for café owners: features, how setup works, a price table, questions and answers, and a free-trial button on every section. Its prices, trial length, SMS allowance and founding places come from the server's settings (`GET /api/pricing`), so they follow the `SUBSCRIPTION_…` variables. Optional `SHOWCASE_CAFE` links an example café and `SUPPORT_PHONE` shows a support number.
 - Owners pay the subscription online through ZarinPal, a month or a year, and it is extended at once when they return from the bank; card to card stays as a second way. They can also buy SMS packs online. The SaaS console lists the latest online payments.
 - Subscription pricing: further branches at a discount, a founding price for the first cafés to pay, paying a year at once, and a monthly quota of booking messages per branch with credit the platform owner adds in the SaaS console. The owner's subscription dialog shows the fee line by line and the messages used; the SMS center shows the quota too.
 - The SaaS console (`/saas-admin`) signs the platform owner in with a one-time code sent by SMS to `SAAS_OWNER_MOBILE`, so it works on any host. It was usable only on a host that signs users in itself (`SAAS_ADMIN_AUTH=oai-header`), and stayed closed on Cloudflare Workers, where no transfer could be approved. Sessions last 12 hours and have a sign-out button.
