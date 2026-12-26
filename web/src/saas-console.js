@@ -3,6 +3,7 @@
 // signs the owner in, the page first asks for a code sent by SMS to the platform owner's mobile.
 import { html, required, setHtml } from "./dom.js";
 import {
+  faCount,
   faDigits,
   formatPersianDate,
   formatTehranTime,
@@ -57,14 +58,45 @@ function render(data) {
     terms.smsPerBranch
       ? `${faDigits(terms.smsPerBranch)} پیامک رزرو در ماه برای هر شعبه`
       : "پیامک رزرو بدون سقف",
+    terms.smsPackPriceRials
+      ? `بسته ${faDigits(terms.smsPackSize)} پیامکی: ${formatToman(terms.smsPackPriceRials)}`
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
   renderTransfers(data.pendingPayments);
+  renderOnline(data.onlinePayments || []);
   renderCafes(data.cafes);
 }
 
 /** @param {PendingTransfer[]} transfers */
+/** @param {import("./types").SaasOverview["onlinePayments"]} payments */
+function renderOnline(payments) {
+  required("#saasOnline").hidden = !payments.length;
+  setHtml(
+    required("#saasOnlineList"),
+    html`${payments.map(
+      (payment) =>
+        html`<article class="saas-online-row">
+          <div>
+            <h3>${payment.cafeName}</h3>
+            <p>
+              ${
+                payment.kind === "sms"
+                  ? `بسته ${faCount(payment.smsCount)} پیامکی`
+                  : payment.months === 12
+                    ? "اشتراک سالانه"
+                    : "اشتراک ماهانه"
+              }
+              · ${formatPersianDate(payment.paidAt)} ساعت ${formatTehranTime(payment.paidAt)}
+            </p>
+            <p dir="ltr">پیگیری ${payment.reference}</p>
+          </div>
+          <b>${formatToman(payment.amountRials)}</b>
+        </article>`,
+    )}`,
+  );
+}
 function renderTransfers(transfers) {
   required("#saasPayments").hidden = !transfers.length;
   const list = required("#saasPaymentList");

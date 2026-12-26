@@ -94,6 +94,9 @@ export interface SubscriptionData {
   payment: {
     card: { cardNumber: string; cardHolder: string } | null;
     demo: boolean;
+    /** How the owner pays online: the gateway's name, "demo" (simulated) or "none". */
+    online: string;
+    smsPack: { size: number; priceRials: number } | null;
     pending: {
       id: string;
       amountRials: number;
@@ -291,6 +294,8 @@ export interface SaasOverview {
     foundingPlacesLeft: number;
     annualMonthsCharged: number;
     smsPerBranch: number;
+    smsPackSize: number;
+    smsPackPriceRials: number;
   };
   stats: {
     cafes: number;
@@ -302,6 +307,16 @@ export interface SaasOverview {
     founding: number;
     mrrRials: number;
   };
+  onlinePayments: {
+    id: string;
+    cafeName: string;
+    amountRials: number;
+    kind: "subscription" | "sms";
+    months: number;
+    smsCount: number;
+    reference: string;
+    paidAt: string;
+  }[];
   pendingPayments: {
     id: string;
     cafeId: string;

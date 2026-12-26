@@ -51,6 +51,7 @@ test("slow loads never overwrite edits in the SMS, schedule, control and subscri
   await slowDown(page, "**/api/subscription");
   await openPanel(page, cafe, "#openSubscription");
   await expect(page.locator("#subscriptionDialog")).toBeVisible();
+  await page.locator("#subscriptionCardPayment .card-transfer summary").click();
   await page.locator("#subscriptionCardPayment input[name=reference]").fill("123456");
   await page.waitForTimeout(SLOW + 300);
   await expect(page.locator("#subscriptionCardPayment input[name=reference]")).toHaveValue(

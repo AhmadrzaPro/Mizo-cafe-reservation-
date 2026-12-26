@@ -209,7 +209,6 @@ export interface ElementIds {
   "refreshPayments": HTMLButtonElement;
   "refreshSms": HTMLButtonElement;
   "refundPolicy": HTMLTextAreaElement;
-  "renewSubscription": HTMLButtonElement;
   "reportBranches": HTMLElement;
   "reportChart": HTMLElement;
   "reportCompletion": HTMLElement;
@@ -293,8 +292,10 @@ export interface ElementIds {
   "subscriptionNotice": HTMLElement;
   "subscriptionNoticePay": HTMLButtonElement;
   "subscriptionPeriod": HTMLElement;
+  "subscriptionReturn": HTMLElement;
   "subscriptionSms": HTMLElement;
   "subscriptionSmsFeature": HTMLElement;
+  "subscriptionSmsPack": HTMLElement;
   "subscriptionStatus": HTMLElement;
   "trackingCode": HTMLInputElement;
   "trackingDialog": HTMLDialogElement;

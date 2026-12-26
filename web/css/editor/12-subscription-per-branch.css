@@ -269,3 +269,83 @@ dl.subscription-calculation {
     grid-template-columns: 1fr;
   }
 }
+.subscription-card-payment .online-payment {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.subscription-card-payment .online-payment .publish-btn {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+}
+.subscription-card-payment .online-payment small {
+  color: #6d5d51;
+  font-size: 12px;
+  line-height: 1.8;
+  text-align: center;
+}
+.subscription-card-payment .card-transfer {
+  margin-top: 12px;
+  border-top: 1px solid #e6dbcf;
+  padding-top: 10px;
+}
+.subscription-card-payment .card-transfer summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6d5d51;
+  padding: 4px 0;
+}
+.subscription-card-payment .card-transfer[open] summary {
+  margin-bottom: 8px;
+}
+.subscription-card-payment .card-transfer small {
+  display: block;
+  margin-top: 6px;
+  color: #6d5d51;
+}
+.subscription-sms-pack {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+  border: 1px solid #e6dbcf;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.subscription-sms-pack[hidden] {
+  display: none;
+}
+.subscription-sms-pack h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.subscription-sms-pack p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #6d5d51;
+}
+.subscription-sms-pack label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.subscription-sms-pack select {
+  border: 1px solid #d8ccbf;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: #fff;
+}
+#subscriptionDialog .payment-return {
+  margin: 0 0 12px;
+}
+@media (max-width: 750px) {
+  .subscription-sms-pack {
+    grid-template-columns: 1fr;
+  }
+}

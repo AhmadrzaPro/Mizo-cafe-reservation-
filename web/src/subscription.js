@@ -1,7 +1,8 @@
 import { adminDialog, subscriptionDialog } from "./dialogs.js";
 import { byId, html, setHtml, required } from "./dom.js";
-import { faDigits, formatPersianDate, formatToman, latinDigits } from "./format.js";
-import { store } from "./state.js";
+import { faCount, faDigits, formatPersianDate, formatToman, latinDigits } from "./format.js";
+import { loadManagerSession, showManagerLogin } from "./manager.js";
+import { pageParams, store } from "./state.js";
 
 export { formatToman };
 export const subscriptionStatusLabel = (status) =>
@@ -29,7 +30,7 @@ export function renderSubscription() {
           (event) =>
             html`<article>
               <b
-                >${{ sms_credit: "پیامک اضافه از میزو", activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
+                >${{ sms_credit: "پیامک اضافه از میزو", activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_online: "پرداخت آنلاین اشتراک", sms_pack: "خرید بسته پیامک", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
               ><span
                 >${formatPersianDate(event.createdAt)}${event.amountRials ? ` · ${formatToman(event.amountRials)}` : ""}</span
               >
@@ -91,21 +92,105 @@ function renderPrice(data) {
 }
 /** @param {import("./types").SubscriptionData["sms"]} sms */
 export function smsUsageText(sms) {
-  const credit = sms.credit ? ` · ${faDigits(sms.credit)} پیامک اضافه` : "";
+  const credit = sms.credit ? ` · ${faCount(sms.credit)} پیامک اضافه` : "";
   return sms.used >= sms.quota && !sms.credit
-    ? `سهمیه پیامک ۳۰ روز اخیر تمام شده (${faDigits(sms.used)} از ${faDigits(sms.quota)})؛ پیامک‌های تأیید و یادآوری تا آزاد شدن سهمیه ارسال نمی‌شوند. برای پیامک اضافه با پشتیبانی میزو تماس بگیرید.`
-    : `پیامک‌های ۳۰ روز اخیر: ${faDigits(sms.used)} از ${faDigits(sms.quota)}${credit}`;
+    ? `سهمیه پیامک ۳۰ روز اخیر تمام شده (${faCount(sms.used)} از ${faCount(sms.quota)})؛ پیامک‌های تأیید و یادآوری تا آزاد شدن سهمیه ارسال نمی‌شوند. برای پیامک اضافه بسته پیامک بخرید یا با پشتیبانی میزو تماس بگیرید.`
+    : `پیامک‌های ۳۰ روز اخیر: ${faCount(sms.used)} از ${faCount(sms.quota)}${credit}`;
 }
 /** "6219861930664833" → "6219 8619 3066 4833" */
 const groupCard = (number) => String(number).replace(/(\d{4})(?=\d)/g, "$1 ");
-// Paying the platform: the Mizo card for card-to-card transfers, or the pending transfer's status.
+const chosenMonths = (section) =>
+  /** @type {HTMLInputElement | null} */ (section.querySelector("input[name=months]:checked"))
+    ?.value === "12"
+    ? 12
+    : 1;
+/**
+ * Starts an online payment. With a gateway the page leaves for the bank; in demo mode the answer is
+ * the subscription, already paid.
+ * @param {Record<string, unknown>} body @param {HTMLButtonElement} button
+ */
+async function payOnline(body, button) {
+  const error = byId("subscriptionError"),
+    label = button.textContent;
+  error.textContent = "";
+  byId("subscriptionReturn").hidden = true;
+  button.disabled = true;
+  button.textContent =
+    store.subscriptionData?.payment.online === "demo"
+      ? "در حال پرداخت آزمایشی…"
+      : "در حال انتقال به درگاه پرداخت…";
+  try {
+    const response = await fetch("/api/subscription/pay", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      result = await response.json();
+    if (!response.ok) throw new Error(result.message || "پرداخت آغاز نشد.");
+    if (result.redirectUrl) {
+      globalThis.location.assign(result.redirectUrl);
+      return;
+    }
+    store.subscriptionData = result;
+    renderSubscription();
+    showReturnMessage("success");
+  } catch (err) {
+    error.textContent = err.message;
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+// Buying extra booking messages online, when the platform sells SMS packs.
+function renderSmsPack() {
+  const data = store.subscriptionData,
+    section = byId("subscriptionSmsPack");
+  if (!data) return;
+  const pack = data.payment.smsPack,
+    show = Boolean(pack) && data.payment.online !== "none";
+  section.hidden = !show;
+  if (!show || !pack) return;
+  const options = [1, 2, 3, 5, 10];
+  setHtml(
+    section,
+    html`<div>
+        <h3>بسته پیامک اضافه</h3>
+        <p>
+          هر بسته ${faCount(pack.size)} پیامک · ${formatToman(pack.priceRials)}. پیامک‌های بسته پس
+          از تمام شدن سهمیه ماهانه مصرف می‌شوند و تاریخ انقضا ندارند.
+        </p>
+      </div>
+      <label
+        >تعداد بسته<select name="packs">
+          ${options.map(
+            (n) =>
+              html`<option value="${n}">
+                ${faDigits(n)} بسته · ${faCount(n * pack.size)} پیامک ·
+                ${formatToman(n * pack.priceRials)}
+              </option>`,
+          )}
+        </select></label
+      ><button class="publish-btn" type="button" data-buy-sms>خرید بسته پیامک</button>`,
+  );
+  const button = /** @type {HTMLButtonElement} */ (section.querySelector("[data-buy-sms]"));
+  button.onclick = () =>
+    payOnline(
+      {
+        kind: "sms",
+        packs: Number(/** @type {HTMLSelectElement} */ (section.querySelector("select")).value),
+      },
+      button,
+    );
+}
+// Paying the platform: online through the gateway, or card to card with the Mizo card; or the
+// status of a card transfer waiting for review.
 function renderSubscriptionPayment() {
   const data = store.subscriptionData,
     section = byId("subscriptionCardPayment");
   if (!data) return;
-  const payment = data.payment;
-  byId("renewSubscription").hidden = !payment.demo;
-  section.hidden = !payment.card && !payment.pending;
+  renderSmsPack();
+  const payment = data.payment,
+    online = payment.online !== "none";
+  section.hidden = !payment.card && !payment.pending && !online;
   if (payment.pending) {
     setHtml(
       section,
@@ -119,28 +204,10 @@ function renderSubscriptionPayment() {
     return;
   }
   const card = payment.card;
-  if (!card) return;
-  setHtml(
-    section,
-    html`<h3>پرداخت اشتراک با کارت به کارت</h3>
-      <p>
-        مبلغ دوره‌ای را که انتخاب می‌کنید به این کارت واریز کنید و شماره پیگیری را ثبت کنید. پس از
-        تأیید واریز، اشتراک تمدید می‌شود.
-      </p>
-      <fieldset class="payment-period">
-        <legend>دوره پرداخت</legend>
-        <label
-          ><input type="radio" name="months" value="1" checked /><span
-            ><b>ماهانه</b>${formatToman(data.monthlyPriceRials)} · ۳۰ روز</span
-          ></label
-        ><label
-          ><input type="radio" name="months" value="12" /><span
-            ><b>سالانه</b>${formatToman(data.annualPriceRials)} · ۱۲ ماه با قیمت
-            ${faDigits(data.annualMonthsCharged)} ماه</span
-          ></label
-        >
-      </fieldset>
-      <div class="card-number">
+  if (!card && !online) return;
+  const cardTransfer =
+    card &&
+    html`<div class="card-number">
         <strong dir="ltr">${groupCard(card.cardNumber)}</strong
         ><button type="button" data-copy-card>کپی</button>
       </div>
@@ -160,8 +227,63 @@ function renderSubscriptionPayment() {
             maxlength="4"
             dir="ltr" /></label
         ><button class="publish-btn" type="submit">ثبت پرداخت</button>
-      </form>`,
+      </form>`;
+  setHtml(
+    section,
+    html`<h3>پرداخت اشتراک</h3>
+      <fieldset class="payment-period">
+        <legend>دوره پرداخت</legend>
+        <label
+          ><input type="radio" name="months" value="1" checked /><span
+            ><b>ماهانه</b>${formatToman(data.monthlyPriceRials)} · ۳۰ روز</span
+          ></label
+        ><label
+          ><input type="radio" name="months" value="12" /><span
+            ><b>سالانه</b>${formatToman(data.annualPriceRials)} · ۱۲ ماه با قیمت
+            ${faDigits(data.annualMonthsCharged)} ماه</span
+          ></label
+        >
+      </fieldset>
+      ${
+        online &&
+        html`<div class="online-payment">
+          <button class="publish-btn" type="button" data-pay-online>
+            ${payment.online === "demo" ? "پرداخت آزمایشی آنلاین" : "پرداخت آنلاین"}
+          </button>
+          <small
+            >${
+              payment.online === "demo"
+                ? "در نسخه آزمایشی پرداخت شبیه‌سازی می‌شود."
+                : "با هر کارت عضو شتاب از درگاه امن زرین‌پال؛ اشتراک بلافاصله تمدید می‌شود."
+            }</small
+          >
+        </div>`
+      }
+      ${
+        cardTransfer &&
+        (online
+          ? html`<details class="card-transfer">
+              <summary>یا پرداخت کارت به کارت</summary>
+              <p>
+                مبلغ دوره‌ای را که انتخاب کرده‌اید به این کارت واریز کنید و شماره پیگیری را ثبت
+                کنید. پس از تأیید میزو، اشتراک تمدید می‌شود.
+              </p>
+              ${cardTransfer}
+            </details>`
+          : html`<p>
+                مبلغ دوره‌ای را که انتخاب می‌کنید به این کارت واریز کنید و شماره پیگیری را ثبت کنید.
+                پس از تأیید واریز، اشتراک تمدید می‌شود.
+              </p>
+              ${cardTransfer}`)
+      }`,
   );
+  const payButton = /** @type {HTMLButtonElement | null} */ (
+    section.querySelector("[data-pay-online]")
+  );
+  if (payButton)
+    payButton.onclick = () =>
+      payOnline({ kind: "subscription", months: chosenMonths(section) }, payButton);
+  if (!card) return;
   const copy = /** @type {HTMLButtonElement} */ (section.querySelector("[data-copy-card]"));
   copy.onclick = async () => {
     try {
@@ -186,12 +308,7 @@ function renderSubscriptionPayment() {
           body: JSON.stringify({
             reference: latinDigits(String(fields.get("reference") || "")),
             cardLast4: latinDigits(String(fields.get("cardLast4") || "")),
-            months:
-              /** @type {HTMLInputElement | null} */ (
-                section.querySelector("input[name=months]:checked")
-              )?.value === "12"
-                ? 12
-                : 1,
+            months: chosenMonths(section),
           }),
         }),
         result = await response.json();
@@ -203,6 +320,38 @@ function renderSubscriptionPayment() {
       button.disabled = false;
     }
   };
+}
+const returnMessages = {
+  success: ["success", "پرداخت با موفقیت انجام شد و اشتراک یا بسته پیامک شما فعال شد."],
+  pending: [
+    "warning",
+    "نتیجه پرداخت هنوز از بانک نرسیده است. چند دقیقه بعد دوباره این صفحه را باز کنید.",
+  ],
+  failed: ["error", "پرداخت انجام نشد. اگر مبلغی از حساب شما کم شده باشد، طی ۷۲ ساعت بازمی‌گردد."],
+};
+/** @param {string} result */
+function showReturnMessage(result) {
+  const [tone, text] = returnMessages[result] || returnMessages.failed,
+    message = byId("subscriptionReturn");
+  message.textContent = text;
+  message.dataset.tone = tone;
+  message.hidden = false;
+}
+/**
+ * When the gateway sent the owner back (?subscription=…), opens the subscription with the result.
+ * Without the owner's session, the sign-in opens; the payment itself is already applied.
+ */
+export async function showSubscriptionReturn() {
+  const result = pageParams.get("subscription");
+  if (!result) return;
+  const url = new URL(globalThis.location.href);
+  url.searchParams.delete("subscription");
+  history.replaceState(null, "", url);
+  const session = await loadManagerSession();
+  if (session?.role !== "owner") return showManagerLogin();
+  await fetchSubscription();
+  showReturnMessage(result);
+  subscriptionDialog.showModal();
 }
 const persianDate = (iso) =>
   new Date(iso).toLocaleDateString("fa-IR", {
@@ -256,25 +405,4 @@ export function wireSubscription() {
   };
   byId("openSubscription").onclick = openSubscription;
   byId("subscriptionNoticePay").onclick = openSubscription;
-  byId("renewSubscription").onclick = async () => {
-    const button = byId("renewSubscription"),
-      error = byId("subscriptionError");
-    button.disabled = true;
-    error.textContent = "";
-    try {
-      const response = await fetch("/api/subscription/renew", { method: "POST" }),
-        data = await response.json();
-      if (!response.ok) throw new Error(data.message || "تمدید انجام نشد.");
-      store.subscriptionData = data;
-      renderSubscription();
-      button.textContent = "تمدید شد";
-    } catch (err) {
-      error.textContent = err.message;
-    } finally {
-      setTimeout(() => {
-        button.disabled = false;
-        button.textContent = "پرداخت آزمایشی و تمدید";
-      }, 1400);
-    }
-  };
 }

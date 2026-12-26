@@ -1019,6 +1019,54 @@ paths:
         "409": { $ref: "#/components/responses/Error", description: "`payment_pending`, `nothing_to_pay`, `subscription_disabled`" }
         "503": { $ref: "#/components/responses/Error", description: "`card_transfer_not_configured`" }
 
+  /api/subscription/pay:
+    post:
+      operationId: paySubscriptionOnline
+      tags: [Subscription]
+      summary: Pay the subscription, or buy an SMS pack, online
+      description: |
+        Starts a payment through the configured gateway (`PAYMENT_GATEWAY`) and answers
+        `redirectUrl`, where the owner pays; the gateway returns them to
+        `/api/subscription/{provider}/callback`. The server prices it: `kind: subscription` with
+        `months` 1 or 12 (the annual and founding prices apply), or `kind: sms` with `packs`
+        (1–10, `SMS_PACK_SIZE` messages each at `SMS_PACK_PRICE_RIALS`). A verified payment is applied
+        at once, with no review. With `DEMO_MODE=true` and no gateway the payment is simulated and
+        the answer is the subscription, already paid (`paid: true`).
+      security: [{ staffSession: [owner] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: { type: string, enum: [subscription, sms], default: subscription }
+                months: { type: integer, enum: [1, 12], default: 1 }
+                packs: { type: integer, minimum: 1, maximum: 10, default: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/Object", description: "`{ redirectUrl }`, or in demo mode the paid subscription." }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_packs`, `invalid_body`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error", description: "`payment_pending` (a card transfer waits for review), `nothing_to_pay`, `subscription_disabled`, `sms_packs_unavailable`" }
+        "502": { $ref: "#/components/responses/Error", description: "`gateway_unavailable`" }
+        "503": { $ref: "#/components/responses/Error", description: "`online_payment_not_configured`" }
+
+  /api/subscription/{provider}/callback:
+    get:
+      operationId: subscriptionGatewayCallback
+      tags: [Subscription]
+      summary: Return from the gateway after an online subscription payment
+      description: |
+        The payment is claimed once and verified with the amount stored on the server; a verified
+        payment extends the subscription (30 days a month, 365 for a year) or adds the SMS pack as
+        credit. Redirects to the café page with `subscription=success|pending|failed`; `pending`
+        (the gateway did not answer) can be retried by opening the same URL again.
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [zarinpal] } }
+        - { name: Authority, in: query, required: true, schema: { type: string } }
+        - { name: Status, in: query, required: true, schema: { type: string, enum: [OK, NOK] } }
+      responses:
+        "303": { description: "Redirect to `/?cafe=…&subscription=…`." }
+
   /api/saas/auth/request:
     post:
       operationId: requestPlatformCode

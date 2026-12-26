@@ -51,6 +51,7 @@ import {
   updateSaasAccount,
 } from "./saas-admin.js";
 import { InvalidBodyError, readBody, schemas } from "./schemas.js";
+import { completeSubscriptionPayment, startSubscriptionPayment } from "./subscription-payments.js";
 import { readSchedule, readSettings, writeSchedule, writeSettings } from "./settings.js";
 import { readSetup, writeSetup } from "./setup.js";
 import { listStaff, saveStaff } from "./staff.js";
@@ -216,6 +217,19 @@ app.post("/api/subscription/card-transfer", requireStaff, async (c) =>
     subscriptionPaymentOptions(c.env),
   ),
 );
+// Online payment of the subscription or an SMS pack; the gateway returns the owner to the callback.
+app.post("/api/subscription/pay", requireStaff, async (c) =>
+  startSubscriptionPayment(
+    c.env,
+    c.get("session"),
+    await readBody(c.req.raw, schemas.subscriptionPay),
+    new URL(c.req.url).origin,
+    subscriptionPaymentOptions(c.env),
+  ),
+);
+app.get("/api/subscription/:provider/callback", (c) =>
+  completeSubscriptionPayment(c.env, c.req.param("provider"), new URL(c.req.url)),
+);
 app.get("/api/staff", requireStaff, (c) => listStaff(c.env.DB, c.get("session")));
 app.post("/api/staff", requireStaff, async (c) =>
   saveStaff(c.env.DB, c.get("session"), await readJson(c.req.raw)),
@@ -231,6 +245,7 @@ for (const path of [
   "/api/subscription",
   "/api/subscription/renew",
   "/api/subscription/card-transfer",
+  "/api/subscription/pay",
   "/api/staff",
   "/api/staff/:id",
   "/api/auth/sessions",

@@ -60,6 +60,11 @@ export const schemas = {
     months: z.optional(z.union([z.literal(1), z.literal(12)])),
   }),
   smsCredit: z.looseObject({ add: z.number() }),
+  subscriptionPay: z.looseObject({
+    kind: z.optional(z.enum(["subscription", "sms"])),
+    months: z.optional(z.union([z.literal(1), z.literal(12)])),
+    packs: z.optional(z.number()),
+  }),
 };
 // Thrown for a JSON body that does not match its schema; the API answers it with 400.
 export class InvalidBodyError extends Error {
