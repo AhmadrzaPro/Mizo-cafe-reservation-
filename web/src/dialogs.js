@@ -16,6 +16,7 @@ export const adminDialog = dialog("#adminDialog"),
   controlDialog = dialog("#controlDialog"),
   scheduleDialog = dialog("#scheduleDialog"),
   menuDialog = dialog("#menuDialog"),
+  shareDialog = dialog("#shareDialog"),
   surveyDialog = dialog("#surveyDialog"),
   reviewsDialog = dialog("#reviewsDialog"),
   reviewsPanelDialog = dialog("#reviewsPanelDialog");

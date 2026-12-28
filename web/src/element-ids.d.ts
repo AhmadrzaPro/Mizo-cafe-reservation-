@@ -168,6 +168,7 @@ export interface ElementIds {
   "openReports": HTMLButtonElement;
   "openReviews": HTMLButtonElement;
   "openSchedule": HTMLButtonElement;
+  "openShare": HTMLButtonElement;
   "openSms": HTMLButtonElement;
   "openStaff": HTMLButtonElement;
   "openSubscription": HTMLButtonElement;
@@ -281,6 +282,19 @@ export interface ElementIds {
   "setupOwnerName": HTMLInputElement;
   "setupStep": HTMLElement;
   "setupTitle": HTMLElement;
+  "shareBranch": HTMLElement;
+  "shareCanvas": HTMLCanvasElement;
+  "shareCopy": HTMLButtonElement;
+  "shareDesigns": HTMLElement;
+  "shareDialog": HTMLDialogElement;
+  "shareDownload": HTMLButtonElement;
+  "shareHeadline": HTMLInputElement;
+  "shareHeadlineField": HTMLLabelElement;
+  "shareHint": HTMLElement;
+  "shareLink": HTMLElement;
+  "shareSend": HTMLButtonElement;
+  "shareStatus": HTMLElement;
+  "shareThemes": HTMLElement;
   "smsBranch": HTMLSelectElement;
   "smsConfirmationEnabled": HTMLInputElement;
   "smsDialog": HTMLDialogElement;

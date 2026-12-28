@@ -1,0 +1,128 @@
+/* The poster, story and QR code a café shares of its booking page. */
+.admin-feature.share-feature {
+  background: #eef1ea;
+  border-color: #cbd6c5;
+}
+.share-dialog {
+  width: min(96vw, 860px);
+  padding: 30px;
+  background: #f7f3ed;
+}
+.share-body {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 28px;
+  margin-top: 16px;
+}
+.share-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.share-seg {
+  display: flex;
+  gap: 6px;
+}
+.share-seg[hidden],
+.share-headline[hidden] {
+  display: none;
+}
+.share-seg button {
+  flex: 1;
+  border: 1px solid #e2d9cf;
+  border-radius: 11px;
+  background: #fff;
+  color: #2a211b;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 11px 8px;
+  cursor: pointer;
+}
+.share-seg button.on {
+  background: #3a2a20;
+  border-color: #3a2a20;
+  color: #fff;
+}
+.share-headline {
+  font-size: 0.78rem;
+}
+.share-headline input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #e2d9cf;
+  border-radius: 11px;
+  background: #fff;
+  color: #2a211b;
+  font: inherit;
+}
+.share-form p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.9;
+  color: #6f635a;
+}
+.share-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e2d9cf;
+  border-radius: 11px;
+  padding: 8px 12px;
+}
+.share-link code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 0.76rem;
+}
+.share-link button {
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: #ecdfd0;
+  color: #4b3322;
+  font: inherit;
+  font-size: 0.76rem;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.share-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+.share-actions > * {
+  flex: 1;
+}
+.share-actions [hidden] {
+  display: none;
+}
+.share-preview {
+  display: grid;
+  place-items: center;
+  align-self: start;
+}
+.share-preview canvas {
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 10px;
+  box-shadow: 0 10px 34px #3a2a2030;
+}
+@media (max-width: 700px) {
+  .share-dialog {
+    padding: 20px 16px;
+  }
+  .share-body {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .share-preview {
+    order: -1;
+  }
+  .share-preview canvas {
+    max-height: 340px;
+  }
+}

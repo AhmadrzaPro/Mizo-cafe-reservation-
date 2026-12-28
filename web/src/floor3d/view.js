@@ -147,6 +147,18 @@ export async function loadFloor() {
   fetchReviews();
 }
 
+/**
+ * A picture of the café's front for its poster; null without 3D.
+ * @param {number} w @param {number} h @returns {HTMLCanvasElement | null}
+ */
+export function cafePhoto(w, h) {
+  try {
+    return scene?.photo(w, h) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The menu changed or arrived: the board in the hall, and the open booking form's pre-order. */
 export function applyMenu() {
   scene?.setMenu(boardMenu());
