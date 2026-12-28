@@ -78,3 +78,27 @@
 .saas-online-row b {
   color: #2f6b4a;
 }
+.saas-backups {
+  margin-top: 30px;
+}
+.saas-backups .saas-payment-actions {
+  margin-top: 12px;
+}
+.saas-backups [hidden] {
+  display: none;
+}
+.saas-online-row button,
+.saas-payment-actions .saas-quiet {
+  border: 1px solid #d9cbbd;
+  border-radius: 10px;
+  background: #fff;
+  color: #4b3322;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.section-head > .saas-alert {
+  background: #f9e0da;
+  color: #9a3324;
+}

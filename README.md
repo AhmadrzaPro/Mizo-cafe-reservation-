@@ -53,6 +53,7 @@ Open `/?new=1` to create a café. Each branch has its own booking link, `/<café
 | --- | --- |
 | [docs/configuration.md](docs/configuration.md) | Every environment variable, runtime modes and abuse-protection limits |
 | [docs/deployment.md](docs/deployment.md) | Deploying to Cloudflare Workers or Sites, migrations, upgrading an existing database, caching and CSP |
+| [docs/backups.md](docs/backups.md) | The daily database backup, downloading one, and restoring it |
 | [docs/payments.md](docs/payments.md) | Customer deposits through ZarinPal, and café subscriptions paid card to card |
 | [docs/architecture.md](docs/architecture.md) | How the code is organised, tenancy and booking rules, sessions, times, background work |
 | [docs/testing.md](docs/testing.md) | Unit, API and browser tests, and the checks CI runs |

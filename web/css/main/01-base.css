@@ -896,3 +896,16 @@ body[data-mode="cafe"] .platform-only,
 body:not([data-mode]) .platform-only {
   display: none;
 }
+.legal-note {
+  margin: 10px 2px 0;
+  color: #7b6a5d;
+  font-size: 0.78rem;
+  line-height: 1.9;
+}
+.legal-note a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.guest-dialog .legal-note {
+  text-align: center;
+}

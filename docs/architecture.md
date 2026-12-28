@@ -83,7 +83,7 @@ A sign-in lasts 7 days in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie; the
 The `scheduled` handler sends due SMS reminders, expires unpaid deposit holds and ended subscriptions, and deletes old rate-limit windows, expired sessions and sign-in codes. Hosts without a cron never call it, so `GET /api/cafes/…` requests also start this work in the background, throttled per isolate (`worker/src/maintenance.js`):
 
 - due reminders at most once a minute;
-- cleanup and subscription expiry at most every ten minutes.
+- cleanup, subscription expiry and the check for the day's backup ([backups.md](backups.md)) at most every ten minutes.
 
 A failure is logged and never affects the request that started it.
 

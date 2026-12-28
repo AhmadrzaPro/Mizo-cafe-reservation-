@@ -1316,6 +1316,35 @@ paths:
       summary: Sign out of the console
       responses:
         "200": { $ref: "#/components/responses/Object" }
+  /api/saas/backups:
+    get:
+      operationId: listBackups
+      tags: [Platform]
+      summary: The latest database backups
+      description: "`configured` is false without the `BACKUPS` bucket; `late` when the newest is missing or over 30 hours old."
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+    post:
+      operationId: createBackup
+      tags: [Platform]
+      summary: Make a backup now
+      description: Answers the updated list, or `503 backups_not_configured` without a bucket.
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+  /api/saas/backups/{name}:
+    get:
+      operationId: downloadBackup
+      tags: [Platform]
+      summary: Download a backup as gzipped SQL
+      description: With the name `now`, the database as it is at this moment; that needs no bucket.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/gzip:
+              schema: { type: string, format: binary }
   /api/saas/overview:
     get:
       operationId: getPlatformOverview

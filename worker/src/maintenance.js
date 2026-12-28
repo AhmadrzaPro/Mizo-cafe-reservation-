@@ -1,3 +1,4 @@
+import { dailyBackup } from "./backup.js";
 import { cleanupAuth } from "./auth/session.js";
 import { cleanupHolds } from "./holds.js";
 import { processDueReminders } from "./notifications.js";
@@ -26,6 +27,7 @@ export function maintenanceOnRequest(env, now = Date.now()) {
       cleanupAuth(env.DB, now),
       cleanupHolds(env.DB, now),
       expireSubscriptions(env.DB),
+      dailyBackup(env, now),
     );
   }
   // Background failures are logged, never surfaced to the request that triggered them.

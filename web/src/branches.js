@@ -42,6 +42,8 @@ const RESERVED_CAFE_LINKS = [
   "mizo",
   "cafiew",
   "kafiyu",
+  "terms",
+  "privacy",
 ];
 /**
  * The same rules the server applies (worker/src/links.js), checked first so the owner hears at

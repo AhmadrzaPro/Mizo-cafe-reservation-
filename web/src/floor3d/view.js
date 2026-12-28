@@ -548,6 +548,10 @@ function tablePanel(t) {
                 <div class="order" id="f-order" hidden></div>
                 <p class="hold-line" id="f-hold" hidden></p>
                 <p id="f-err" class="err" role="alert"></p>
+                <p class="legal-note">
+                  با رزرو، <a href="/terms" target="_blank" rel="noopener">قوانین</a> و
+                  <a href="/privacy" target="_blank" rel="noopener">حریم خصوصی</a> را می‌پذیرید.
+                </p>
                 <div class="acts">
                   <button class="btn p" type="submit" data-book>
                     رزرو برای ${faDigits(party())} نفر · ${timeLabel(state.time)}
