@@ -7,6 +7,7 @@ import { byId, html, setHtml } from "../dom.js";
 import { faDigits, formatTehranTime, formatToman, latinDigits } from "../format.js";
 import { hasManagerPermission } from "../manager.js";
 import { ORDER_LIMITS, boardMenu, fetchMenu, orderList } from "../menu.js";
+import { fetchReviews } from "../reviews.js";
 import { tehranClientNow } from "../operations.js";
 import { followGatewayRedirect, payButtonLabel, payingLabel } from "../payment-flow.js";
 import { state, store } from "../state.js";
@@ -143,6 +144,7 @@ export async function loadFloor() {
   order.clear();
   store.menu = null;
   fetchMenu().then(applyMenu);
+  fetchReviews();
 }
 
 /** The menu changed or arrived: the board in the hall, and the open booking form's pre-order. */

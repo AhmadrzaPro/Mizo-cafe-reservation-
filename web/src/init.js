@@ -3,9 +3,12 @@ import { pageParams } from "./state.js";
 import { showLanding } from "./landing.js";
 import { repaintFloor, startFloor } from "./floor3d/view.js";
 import { loadManagerSession, openManager } from "./manager.js";
+import { showSurveyPage, surveyToken } from "./reviews.js";
 import { applyCafeProfile, fetchSettings, loadCafeProfile } from "./profile.js";
 
 export async function initializeApp() {
+  // A survey link needs neither the café's floor nor its settings.
+  if (surveyToken) return showSurveyPage();
   const profile = await loadCafeProfile();
   if (!profile.configured || !profile.branches?.length) {
     // No café to book: the page introduces Cafiew to cafés instead.

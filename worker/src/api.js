@@ -53,6 +53,7 @@ import {
 import { InvalidBodyError, readBody, schemas } from "./schemas.js";
 import { completeSubscriptionPayment, startSubscriptionPayment } from "./subscription-payments.js";
 import { readMenu, writeMenu } from "./menu.js";
+import { answerReview, publicReviews, readReview, readReviews, updateReview } from "./reviews.js";
 import { readSchedule, readSettings, writeSchedule, writeSettings } from "./settings.js";
 import { readSetup, writeSetup } from "./setup.js";
 import { listStaff, saveStaff } from "./staff.js";
@@ -594,6 +595,24 @@ app.put(`${BRANCH}/menu`, menuAccess, async (c) => {
 });
 app.all(`${BRANCH}/menu`, methodNotAllowed);
 app.all(`${BRANCH}/menu/all`, methodNotAllowed);
+// Ratings after a visit (reviews.js): the comments shown to customers, and every answer for staff.
+const reviewsAccess = requireBranch("reviews.manage", "به نظرهای این شعبه دسترسی ندارید.");
+app.get(`${BRANCH}/reviews`, loadBranch, async (c) =>
+  reply(await publicReviews(c.env.DB, c.get("branch"))),
+);
+app.get(`${BRANCH}/reviews/all`, reviewsAccess, async (c) =>
+  reply(await readReviews(c.env, c.get("branch"), (await branchSettings(c)).reviewsEnabled)),
+);
+app.patch(`${BRANCH}/reviews/:id`, reviewsAccess, async (c) =>
+  updateReview(
+    c.env.DB,
+    c.get("branch"),
+    c.req.param("id"),
+    await readBody(c.req.raw, schemas.reviewUpdate),
+  ),
+);
+app.all(`${BRANCH}/reviews`, methodNotAllowed);
+app.all(`${BRANCH}/reviews/:id`, methodNotAllowed);
 app.all(`${BRANCH}/holds`, methodNotAllowed);
 app.all(`${BRANCH}/holds/:id`, methodNotAllowed);
 app.get(`${BRANCH}/reservations`, branchWrite("reservations"), async (c) => {
@@ -636,6 +655,17 @@ app.post(`${CODE}/:action{cancel|pay}`, async (c) => {
 });
 app.all(CODE, methodNotAllowed);
 app.all(`${CODE}/:action{cancel|pay}`, methodNotAllowed);
+
+// The survey after a visit: whoever has its link may see and answer it.
+const REVIEW = "/api/reviews/:token{[a-z0-9]+}";
+app.use(REVIEW, async (c, next) =>
+  (await withinLimit(c, "trackingPerIp", "review")) ? next() : rateLimitedReply(),
+);
+app.get(REVIEW, (c) => readReview(c.env.DB, c.req.param("token")));
+app.post(REVIEW, async (c) =>
+  answerReview(c.env.DB, c.req.param("token"), await readBody(c.req.raw, schemas.review)),
+);
+app.all(REVIEW, methodNotAllowed);
 
 app.notFound(() => reply({ error: "not_found" }, 404));
 app.onError((error) => {

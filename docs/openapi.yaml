@@ -419,6 +419,111 @@ paths:
       responses:
         "200": { description: The menu., content: { application/json: { schema: { $ref: "#/components/schemas/Menu" } } } }
         "403": { $ref: "#/components/responses/Error" }
+  /api/cafes/{cafe}/branches/{branch}/reviews:
+    get:
+      operationId: getPublicReviews
+      tags: [Booking]
+      summary: The ratings a branch shows its customers
+      description: |
+        The latest 20 comments staff chose to show, with only the first word of each guest's name.
+        `count` and `average` count every rating, low ones included; `average` is null below three.
+        Empty, with a count of 0, until a comment is shown.
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      responses:
+        "200":
+          description: The shown comments.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  average: { type: [number, "null"], description: "Out of 5, to one decimal." }
+                  reviews:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        rating: { type: integer, minimum: 1, maximum: 5 }
+                        comment: { type: string }
+                        date: { $ref: "#/components/schemas/LocalDate" }
+        "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
+  /api/cafes/{cafe}/branches/{branch}/reviews/all:
+    get:
+      operationId: getReviewsReport
+      tags: [Operations]
+      summary: A branch's ratings, for staff
+      description: "`enabled` (whether visits are followed by a survey), `smsReady` (whether its SMS can be sent), `stats` with the surveys asked and answered, the average and the count of each rating, and the latest 100 answers with the guest's name and mobile."
+      security: [{ staffSession: [reviews.manage] }]
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/cafes/{cafe}/branches/{branch}/reviews/{id}:
+    patch:
+      operationId: updateReview
+      tags: [Operations]
+      summary: Show a comment on the booking page, or take it off
+      security: [{ staffSession: [reviews.manage] }]
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [published]
+              properties:
+                published: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_review`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`review_not_found`" }
+        "409": { $ref: "#/components/responses/Error", description: "`comment_required`: a rating without a comment has nothing to show" }
+  /api/reviews/{token}:
+    get:
+      operationId: getSurvey
+      tags: [Booking]
+      summary: The survey after a visit
+      description: What the page at `/r/{token}` shows. The token comes from the survey's SMS or, as `reviewToken`, from tracking a completed booking. Limited per IP like tracking.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9]+$" } }
+      responses:
+        "200": { description: The survey., content: { application/json: { schema: { $ref: "#/components/schemas/Survey" } } } }
+        "404": { $ref: "#/components/responses/Error", description: "`review_not_found`" }
+        "429": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: answerSurvey
+      tags: [Booking]
+      summary: Rate a visit
+      description: Once per visit.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9]+$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, description: "Trimmed to 500 characters." }
+      responses:
+        "200": { description: The answered survey., content: { application/json: { schema: { $ref: "#/components/schemas/Survey" } } } }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_rating`" }
+        "404": { $ref: "#/components/responses/Error", description: "`review_not_found`" }
+        "409": { $ref: "#/components/responses/Error", description: "`already_reviewed`" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/cafes/{cafe}/branches/{branch}/holds/{id}:
     delete:
       operationId: releaseHold
@@ -1486,6 +1591,18 @@ components:
                   priceRials: { type: integer }
                   quantity: { type: integer }
             totalRials: { type: integer }
+    Survey:
+      type: object
+      properties:
+        cafeName: { type: string }
+        branchName: { type: string }
+        customerName: { type: string }
+        date: { $ref: "#/components/schemas/LocalDate" }
+        time: { $ref: "#/components/schemas/LocalTime" }
+        answered: { type: boolean }
+        rating: { type: [integer, "null"] }
+        comment: { type: string }
+        bookingUrl: { type: string, description: "The branch's booking page." }
     MenuItem:
       type: object
       required: [category, name, priceRials]
@@ -1528,6 +1645,7 @@ components:
         branchName: { type: string }
         notes: { type: string }
         preorder: { $ref: "#/components/schemas/Preorder" }
+        reviewToken: { type: [string, "null"], description: "The survey's token, once the booking is completed and until the visit is rated." }
         payment: { $ref: "#/components/schemas/Payment" }
     BookingResult:
       type: object
@@ -1621,6 +1739,7 @@ components:
         paymentDeadlineMinutes: { type: integer, enum: [10, 15, 30], default: 15 }
         refundPolicy: { type: string, maxLength: 240 }
         preorderEnabled: { type: boolean, default: true, description: "Customers may pre-order from the menu with a booking." }
+        reviewsEnabled: { type: boolean, default: false, description: "Completed bookings are followed by a survey, by SMS and in tracking." }
     Schedule:
       type: object
       properties:

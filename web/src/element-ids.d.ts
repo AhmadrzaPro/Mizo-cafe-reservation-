@@ -97,6 +97,7 @@ export interface ElementIds {
   "floorPanel": HTMLElement;
   "floorParty": HTMLElement;
   "floorPlus": HTMLButtonElement;
+  "floorReviews": HTMLButtonElement;
   "floorRotate": HTMLButtonElement;
   "floorScene": HTMLElement;
   "floorStats": HTMLElement;
@@ -165,6 +166,7 @@ export interface ElementIds {
   "openMenuEditor": HTMLButtonElement;
   "openOperations": HTMLButtonElement;
   "openReports": HTMLButtonElement;
+  "openReviews": HTMLButtonElement;
   "openSchedule": HTMLButtonElement;
   "openSms": HTMLButtonElement;
   "openStaff": HTMLButtonElement;
@@ -244,6 +246,16 @@ export interface ElementIds {
   "reservationStatusLight": HTMLElement;
   "reservationStatusTitle": HTMLElement;
   "retryOtp": HTMLButtonElement;
+  "reviewsBody": HTMLElement;
+  "reviewsBranch": HTMLElement;
+  "reviewsDialog": HTMLDialogElement;
+  "reviewsEnabled": HTMLInputElement;
+  "reviewsError": HTMLElement;
+  "reviewsFilter": HTMLElement;
+  "reviewsList": HTMLElement;
+  "reviewsPanelDialog": HTMLDialogElement;
+  "reviewsStats": HTMLElement;
+  "reviewsSwitchNote": HTMLElement;
   "saveBranch": HTMLButtonElement;
   "saveCafeLink": HTMLButtonElement;
   "saveControls": HTMLButtonElement;
@@ -314,6 +326,8 @@ export interface ElementIds {
   "subscriptionSmsFeature": HTMLElement;
   "subscriptionSmsPack": HTMLElement;
   "subscriptionStatus": HTMLElement;
+  "surveyBody": HTMLElement;
+  "surveyDialog": HTMLDialogElement;
   "trackingCode": HTMLInputElement;
   "trackingDialog": HTMLDialogElement;
   "trackingError": HTMLElement;

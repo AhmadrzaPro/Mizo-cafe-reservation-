@@ -301,7 +301,7 @@ export async function lookupReservation(db, code, mobile) {
   if (!normalized) return null;
   const row = await db
     .prepare(
-      "SELECT r.id,r.branch_id,r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.duration_minutes,r.status,r.notes,r.deposit_amount_rials,r.payment_status,r.payment_due_at,r.paid_at,b.name AS branch_name,s.refund_policy,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r JOIN branches b ON b.id=r.branch_id LEFT JOIN branch_settings s ON s.branch_id=b.id LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.tracking_code=? AND r.mobile=? GROUP BY r.id LIMIT 1",
+      "SELECT r.id,r.branch_id,r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.duration_minutes,r.status,r.notes,r.deposit_amount_rials,r.payment_status,r.payment_due_at,r.paid_at,b.name AS branch_name,s.refund_policy,(SELECT v.token FROM reviews v WHERE v.reservation_id=r.id AND v.rating IS NULL) AS review_token,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r JOIN branches b ON b.id=r.branch_id LEFT JOIN branch_settings s ON s.branch_id=b.id LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.tracking_code=? AND r.mobile=? GROUP BY r.id LIMIT 1",
     )
     .bind(code, normalized)
     .first();
@@ -322,6 +322,8 @@ export function publicReservation(row) {
     tables: row.table_names ? row.table_names.split("، ") : [],
     notes: row.notes,
     preorder: preorderSummary(row.preorder_items || []),
+    // The survey's link name while the visit is not rated yet (/r/<token>).
+    reviewToken: row.review_token || null,
     payment: {
       required: Number(row.deposit_amount_rials) > 0,
       amountRials: Number(row.deposit_amount_rials || 0),

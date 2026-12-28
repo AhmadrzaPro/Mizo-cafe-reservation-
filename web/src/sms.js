@@ -6,6 +6,8 @@ import { faDigits, formatPersianDate, formatTehranTime } from "./format.js";
 import { store } from "./state.js";
 import { smsUsageText } from "./subscription.js";
 
+/** @type {Record<string, string>} */
+const SMS_KINDS = { confirmation: "تأیید رزرو", reminder: "یادآوری", review: "نظرسنجی" };
 export function notificationsUrl(path = "") {
   return `${cafeBaseUrl()}/notifications${path}`;
 }
@@ -66,7 +68,7 @@ export function renderSms() {
     setHtml(
       item,
       html`<div class="sms-row-top">
-          <span class="sms-kind">${message.kind === "confirmation" ? "تأیید رزرو" : "یادآوری"}</span
+          <span class="sms-kind">${SMS_KINDS[message.kind] || "یادآوری"}</span
           ><em>${smsStatusLabel(message.status, message.error)}</em>
         </div>
         <h3>${message.customerName} · ${faDigits(message.mobile)}</h3>

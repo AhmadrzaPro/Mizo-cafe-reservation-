@@ -27,6 +27,8 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - Booking messages are limited to 300 per active branch in 30 days (`SMS_MONTHLY_QUOTA_PER_BRANCH`, `0` for no limit); add credit for a café in the SaaS console.
 - Optional: `SUBSCRIPTION_TRIAL_DAYS` (default 14) sets a new café's trial. Existing trials keep their end date.
 - Apply `0027_menu_preorders.sql` with the Worker: it adds `menu_items` and `reservation_items`, and `branch_settings.preorder_enabled` (on). Customers see nothing new until a branch's menu is written.
+- Apply `0028_visit_reviews.sql` with the Worker: it adds `reviews` and `branch_settings.reviews_enabled` (off).
+- To send the survey after a visit by SMS, register a Kavenegar template whose text links to `https://<your site>/r/%token` and set `KAVENEGAR_REVIEW_TEMPLATE`. Without it guests can rate a visit only from tracking.
 - Apply `0023_cafe_visitors.sql` with the Worker: it adds the `cafe_visitors` table of visitors who say who they are on a café's page.
 - Optional: `RATE_LIMIT_VISITORS_PER_IP_HOUR` (default 60) limits visits recorded from one address.
 - Optional: `RATE_LIMIT_HOLDS_PER_IP_HOUR` (default 30) limits table holds. `VIRTUAL_CAFE` is no longer read; remove it if set.
@@ -34,6 +36,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- **A survey after the visit.** Where a branch turns it on («نظر مشتری‌ها» in the panel), a completed booking is followed by one SMS with a link to rate the visit from 1 to 5 stars and comment: half an hour later, never at night, at most once a month per guest, and counted in the SMS quota. Guests can also rate from tracking. Managers see the average, the count of each rating and every answer, with low ones marked and a link to call the guest, and tick the comments the booking page shows by first name. The average there counts every rating.
 - **Menu and pre-order.** Owners and branch managers write each branch's menu under «منو و پیش‌سفارش»: items by section with prices, taken off sale with one tick, starting from a sample if they like. Customers can add items to their booking, priced on the server and paid at the café; the confirmation and tracking show them. The dashboard lists the day's pre-orders by time, for the barista too, without who booked. The 3D menu board shows the café's own coffees and drinks with prices. Pre-ordering can be switched off per branch.
 - **Mizo is now Cafiew (کافیو)**, from café and view, with a new logo: an eye whose pupil is a coffee bean, with steam above it. The name and logo appear on the sales page, café pages, the staff panel, the SaaS console, payment descriptions and the browser tab; the logo files are in `brand/`. Internal names (the `mizo` database, cookies and stored keys) stay, so sessions and saved data carry over.
 - The site without a café is now a sales page for café owners: features, how setup works, a price table, questions and answers, and a free-trial button on every section. Its prices, trial length, SMS allowance and founding places come from the server's settings (`GET /api/pricing`), so they follow the `SUBSCRIPTION_…` variables. Optional `SHOWCASE_CAFE` links an example café and `SUPPORT_PHONE` shows a support number.

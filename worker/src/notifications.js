@@ -69,18 +69,22 @@ export async function queueReservationMessages(env, branch, reservation, setting
   }
   return results;
 }
-/** @param {import("./types").Env} env @param {string | null} [branchId] */
+// A survey not sent this long after it was due is not sent at all.
+const REVIEW_LATE_MS = 2 * 86400000;
+/**
+ * Sends the reminders and visit surveys that are due.
+ * @param {import("./types").Env} env @param {string | null} [branchId]
+ */
 export async function processDueReminders(env, branchId = null) {
   const now = isoInstant(),
     condition = branchId ? "AND m.branch_id=?" : "",
-    query = `SELECT m.id,m.kind,m.mobile,r.tracking_code,r.reserved_at,b.name AS branch_name,b.cafe_id FROM sms_messages m JOIN reservations r ON r.id=m.reservation_id JOIN branches b ON b.id=m.branch_id WHERE m.kind='reminder' AND m.status='queued' AND m.scheduled_at<=? AND r.status IN ('pending','confirmed') AND r.reserved_at>? ${condition} ORDER BY m.scheduled_at LIMIT 25`,
-    statement = env.DB.prepare(query),
-    // Only bookings still to come: none for guests who have arrived, or whose time has passed
-    // while reminders could not be sent.
-    later = tehranNow().key,
-    result = branchId
-      ? await statement.bind(now, later, branchId).all()
-      : await statement.bind(now, later).all(),
+    // Reminders only for bookings still to come: none for guests who have arrived, or whose time
+    // has passed while they could not be sent. Surveys only while unanswered, and not days late.
+    query = `SELECT m.id,m.kind,m.mobile,r.tracking_code,r.reserved_at,b.name AS branch_name,b.cafe_id,v.token AS review_token FROM sms_messages m JOIN reservations r ON r.id=m.reservation_id JOIN branches b ON b.id=m.branch_id LEFT JOIN reviews v ON v.reservation_id=r.id WHERE m.status='queued' AND m.scheduled_at<=? AND ((m.kind='reminder' AND r.status IN ('pending','confirmed') AND r.reserved_at>?) OR (m.kind='review' AND r.status='completed' AND v.rating IS NULL AND v.token IS NOT NULL AND m.scheduled_at>?)) ${condition} ORDER BY m.scheduled_at LIMIT 25`,
+    binds = [now, tehranNow().key, isoInstant(Date.now() - REVIEW_LATE_MS)],
+    result = await env.DB.prepare(query)
+      .bind(...binds, ...(branchId ? [branchId] : []))
+      .all(),
     rows = result.results || [];
   let processed = 0;
   for (const row of rows) {

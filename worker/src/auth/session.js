@@ -58,6 +58,7 @@ export const rolePermissions = {
     "payments.read",
     "payments.write",
     "menu.write",
+    "reviews.manage",
     "staff.manage",
     "branches.manage",
     "cafe.manage",
@@ -80,6 +81,7 @@ export const rolePermissions = {
     "payments.read",
     "payments.write",
     "menu.write",
+    "reviews.manage",
   ],
   reception: [
     "dashboard.view",

@@ -1,9 +1,18 @@
 import { consumeLimit, limits } from "./rate-limit.js";
 import { claimSms, subscriptionTerms } from "./subscription.js";
 import { isDemo } from "./util/env.js";
+/** @param {import("./types").Env} env @param {string} kind */
+const smsTemplate = (env, kind) =>
+  kind === "confirmation"
+    ? env.KAVENEGAR_CONFIRMATION_TEMPLATE
+    : kind === "review"
+      ? env.KAVENEGAR_REVIEW_TEMPLATE
+      : env.KAVENEGAR_REMINDER_TEMPLATE;
+/** Whether messages of this kind can be sent. @param {import("./types").Env} env @param {string} kind */
+export const smsReady = (env, kind) =>
+  isDemo(env) || Boolean(env.KAVENEGAR_API_KEY && smsTemplate(env, kind));
 export async function sendReservationSms(env, kind, mobile, trackingCode, time, branchName) {
-  const template =
-    kind === "confirmation" ? env.KAVENEGAR_CONFIRMATION_TEMPLATE : env.KAVENEGAR_REMINDER_TEMPLATE;
+  const template = smsTemplate(env, kind);
   if (isDemo(env)) return { mode: "demo", messageId: null };
   if (!env.KAVENEGAR_API_KEY || !template) throw new Error("sms_not_configured");
   const endpoint = `https://api.kavenegar.com/v1/${encodeURIComponent(env.KAVENEGAR_API_KEY)}/verify/lookup.json?receptor=${encodeURIComponent(mobile)}&token=${encodeURIComponent(trackingCode)}&token2=${encodeURIComponent(time)}&token3=${encodeURIComponent(branchName)}&template=${encodeURIComponent(template)}`,
@@ -16,11 +25,23 @@ export async function sendReservationSms(env, kind, mobile, trackingCode, time, 
   };
 }
 export function smsText(kind, reservation, branch) {
+  // Without the link: this text is what staff read in the message log, and the link is the guest's.
+  if (kind === "review")
+    return `از آمدنتان به ${branch.name} ممنونیم. پیامک نظرسنجی با لینک امتیاز دادن.`;
   return kind === "confirmation"
     ? `رزرو ${reservation.trackingCode} در ${branch.name} برای ${reservation.date} ساعت ${reservation.time} ثبت شد.`
     : `یادآوری رزرو ${reservation.trackingCode}: ${reservation.date} ساعت ${reservation.time} در ${branch.name} منتظر شما هستیم.`;
 }
 export async function deliverSmsMessage(env, row) {
+  // Checked before anything is counted, so an unset template costs the café no quota or credit.
+  if (!smsReady(env, row.kind)) {
+    await env.DB.prepare(
+      "UPDATE sms_messages SET status='failed',error='sms_not_configured' WHERE id=?",
+    )
+      .bind(row.id)
+      .run();
+    return { status: "failed", provider: "kavenegar" };
+  }
   // A bug or an attack must not spend the whole SMS credit: past the café's daily cap the message
   // is recorded as skipped and the reservation itself is unaffected.
   if (!(await consumeLimit(env, limits.smsPerCafe, `sms:cafe:${row.cafe_id}`))) {
@@ -43,7 +64,8 @@ export async function deliverSmsMessage(env, row) {
         env,
         row.kind,
         row.mobile,
-        row.tracking_code,
+        // A survey carries its link's token where the others carry the tracking code.
+        row.kind === "review" ? row.review_token : row.tracking_code,
         row.reserved_at.slice(11, 16),
         row.branch_name,
       ),

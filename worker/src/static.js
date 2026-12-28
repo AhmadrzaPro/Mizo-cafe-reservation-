@@ -62,7 +62,9 @@ export async function serveStatic(request, env, url) {
       },
     });
   }
-  const bookingPath = bookingLink(url.pathname);
+  // A visit survey's link, /r/<token>: the app's page reads the token itself.
+  const survey = /^\/r\/[a-z0-9]{1,64}\/?$/.test(url.pathname),
+    bookingPath = bookingLink(url.pathname);
   if (bookingPath && !(await cafeExists(env, bookingPath.cafe)))
     // An unknown café: the page explains it, with a status search engines and scripts understand.
     return new Response(page, {
@@ -73,7 +75,7 @@ export async function serveStatic(request, env, url) {
         "content-type": "text/html; charset=utf-8",
       },
     });
-  if (url.pathname === "/" || url.pathname === "/index.html" || bookingPath) {
+  if (url.pathname === "/" || url.pathname === "/index.html" || survey || bookingPath) {
     // The page itself is revalidated on every load so a deploy is picked up at once.
     const etag = `"${pageHash}"`,
       headers = { ...securityHeaders, "cache-control": "no-cache" };

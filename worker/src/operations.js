@@ -10,6 +10,7 @@ import {
 import { reply } from "./http.js";
 import { awardLoyaltyVisit } from "./loyalty.js";
 import { preorderLinesOf, preorderSummary } from "./menu.js";
+import { inviteReview } from "./reviews.js";
 import { dayRules, openSpan } from "./settings.js";
 import { minutes, tehranInstant, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
@@ -428,6 +429,12 @@ export async function updateOperationalReservation(db, branch, code, body, setti
       await awardLoyaltyVisit(db, branch, row, now);
     } catch (error) {
       console.error("loyalty_award_failed", error);
+    }
+  if (status === "completed" && settings.reviewsEnabled)
+    try {
+      await inviteReview(db, branch, { ...row, customer_name: name, mobile });
+    } catch (error) {
+      console.error("review_invite_failed", error);
     }
   return reply({ trackingCode: code, status });
 }
