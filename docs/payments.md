@@ -15,6 +15,8 @@ A branch can ask for a deposit on every booking or only at peak times, as a fixe
 | `ZARINPAL_MERCHANT_ID` | The merchant ID from the ZarinPal panel (secret) |
 | `ZARINPAL_SANDBOX` | `true` for `sandbox.zarinpal.com`; unset in production |
 
+With **«بیعانه از مشتری بدقول»** (`noShowDeposit`), a guest who missed two bookings in a row at any branch of the café in the last year pays the same deposit at any hour, even where nobody else does. One visit clears what was missed before it. Bookings staff make never ask for a deposit. The dashboard shows how many bookings a guest has missed.
+
 A configured gateway is used even with `DEMO_MODE=true`. Without one, demo mode simulates payments, and production refuses deposit bookings (`503 payment_not_configured`).
 
 1. **Booking.** The reservation is `pending` with its deposit due, and the table is held until `payment.dueAt` (the branch's payment deadline).

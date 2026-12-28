@@ -9,6 +9,7 @@ import { store } from "./state.js";
 
 export function fillPaymentSettings() {
   byId("depositEnabled").checked = Boolean(store.cafeSettings.depositEnabled);
+  byId("noShowDeposit").checked = Boolean(store.cafeSettings.noShowDeposit);
   byId("depositMode").value = store.cafeSettings.depositMode || "fixed";
   byId("depositAmount").value = String(
     Math.round(Number(store.cafeSettings.depositAmountRials || 0) / 10),
@@ -131,6 +132,7 @@ export function wirePayments() {
         city: branch.city,
         address: branch.address,
         depositEnabled: byId("depositEnabled").checked,
+        noShowDeposit: byId("noShowDeposit").checked,
         depositMode: byId("depositMode").value,
         depositAmountRials: Number(byId("depositAmount").value) * 10,
         depositPeakOnly: byId("depositPeakOnly").checked,

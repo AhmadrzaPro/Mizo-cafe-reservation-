@@ -158,6 +158,7 @@ export interface ElementIds {
   "menuSections": HTMLElement;
   "menuStatus": HTMLElement;
   "menuSwitchNote": HTMLElement;
+  "noShowDeposit": HTMLInputElement;
   "noticeCount": HTMLElement;
   "openBranches": HTMLButtonElement;
   "openControlCenter": HTMLButtonElement;

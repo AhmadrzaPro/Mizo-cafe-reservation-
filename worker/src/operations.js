@@ -1,3 +1,4 @@
+import { noShowCounts } from "./no-shows.js";
 import { hasPermission, permissionsFor } from "./auth/session.js";
 import {
   IN_SERVICE,
@@ -67,7 +68,14 @@ export async function readOperations(db, branch, date, session, viewTime, settin
       ...operationalReservation(row),
       preorder: preorderSummary(lines.get(String(row.id)) || []),
     })),
-    reservations = overlapping.filter((r) => r.date === date),
+    dayReservations = overlapping.filter((r) => r.date === date),
+    missed = await noShowCounts(
+      db,
+      branch.cafe_id,
+      dayReservations.map((r) => String(r.mobile || "")),
+    ),
+    // Bookings this guest missed since their last visit, for staff to call and make sure.
+    reservations = dayReservations.map((r) => ({ ...r, noShows: missed.get(r.mobile) || 0 })),
     now = tehranNow(),
     selectedTime = validTime(viewTime) ? viewTime : date === now.date ? now.time : "12:00",
     viewKey = `${date}T${selectedTime}`,

@@ -162,6 +162,8 @@ export interface OpsReservation {
   source: string;
   createdAt: string;
   preorder?: Preorder | null;
+  /** Bookings the guest missed since their last visit. */
+  noShows?: number;
 }
 
 /** What was pre-ordered with a booking, at the prices it was ordered at. */

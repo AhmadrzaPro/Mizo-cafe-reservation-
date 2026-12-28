@@ -555,6 +555,8 @@ paths:
         A public booking. Limited per IP per café, and to a number of active future bookings per
         mobile. When the branch takes deposits the reservation waits for payment
         (`POST /api/reservations/{code}/pay`) and the table is held until `payment.dueAt`.
+        With `noShowDeposit`, a mobile that missed two bookings in a row is asked for one even
+        where others are not.
       parameters:
         - $ref: "#/components/parameters/cafe"
         - $ref: "#/components/parameters/branch"
@@ -1630,6 +1632,7 @@ components:
         dueAt: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }], description: "The table is held until then." }
         paidAt: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }] }
         refundPolicy: { type: string }
+        reason: { type: [string, "null"], enum: [no_show, null], description: "In a booking's answer: `no_show` when the deposit is asked only because the guest missed earlier bookings." }
     Reservation:
       type: object
       properties:
@@ -1739,6 +1742,7 @@ components:
         paymentDeadlineMinutes: { type: integer, enum: [10, 15, 30], default: 15 }
         refundPolicy: { type: string, maxLength: 240 }
         preorderEnabled: { type: boolean, default: true, description: "Customers may pre-order from the menu with a booking." }
+        noShowDeposit: { type: boolean, default: false, description: "A guest who missed two bookings in a row pays the deposit at any hour, even with `depositEnabled` off." }
         reviewsEnabled: { type: boolean, default: false, description: "Completed bookings are followed by a survey, by SMS and in tracking." }
     Schedule:
       type: object

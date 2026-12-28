@@ -11,6 +11,7 @@ A Persian, right-to-left table reservation platform for cafés, built as a Cloud
 - **Customers:** a booking link per branch, Jalali dates, free time slots, tracking and cancellation, and deposits through ZarinPal.
 - **Menu and pre-order:** each branch writes its menu; customers add drinks and food to their booking and pay at the café, and the staff see what to prepare and when.
 - **Share kit:** a printable A4 poster, an Instagram story and a QR code of the booking page, drawn in the browser.
+- **No-shows:** a guest who missed two bookings in a row pays a deposit for the next one, where the café wants it.
 - **Ratings:** guests rate a finished visit from an SMS link or tracking; managers read every answer and choose the comments the booking page shows.
 - **Operations:** reservations, walk-ins, waitlist, table status, opening hours and closures.
 - **3D floor:** customers choose the day, time and party over an isometric 3D view of the café, see free tables in green, a table's schedule and features, and book it in a side panel; the table is held for them while they fill it in.

@@ -230,6 +230,10 @@
   margin-right: 5px;
   color: #9f6b44;
 }
+.ops-reservation-row .missed {
+  color: #b3372c;
+  font-weight: 700;
+}
 .ops-status {
   border-radius: 99px;
   padding: 5px 9px;

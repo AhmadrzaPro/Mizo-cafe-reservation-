@@ -99,6 +99,7 @@ export const branchSettings = sqliteTable("branch_settings", {
   refundPolicy: text("refund_policy").notNull().default("تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود."),
   preorderEnabled: integer("preorder_enabled", { mode: "boolean" }).notNull().default(true),
   reviewsEnabled: integer("reviews_enabled", { mode: "boolean" }).notNull().default(false),
+  noShowDeposit: integer("no_show_deposit", { mode: "boolean" }).notNull().default(false),
   updatedAt: text("updated_at").notNull(),
 });
 

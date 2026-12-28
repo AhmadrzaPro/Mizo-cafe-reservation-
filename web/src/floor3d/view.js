@@ -611,7 +611,8 @@ function donePanel() {
       ${orderList(data.preorder)}
       ${
         pay
-          ? html`<p class="pay-note">
+          ? html`${data.payment.reason === "no_show" ? html`<p class="pay-note">چون رزروهای قبلی این شماره بدون مراجعه مانده‌اند، این رزرو با پرداخت بیعانه قطعی می‌شود.</p>` : ""}
+              <p class="pay-note">
                 بیعانه: ${formatToman(data.payment.amountRials)} · مهلت پرداخت:
                 ${data.payment.dueAt ? faDigits(formatTehranTime(data.payment.dueAt)) : "—"}
               </p>

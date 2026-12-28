@@ -50,7 +50,11 @@ let cafes = 0;
  * Creates a café through the public setup API and returns its slug, owner and URLs. Each café gets
  * its own owner mobile, because setup allows only a few new cafés per owner.
  */
-export async function createCafe(request, name = `کافه آزمون ${++cafes}`) {
+export async function createCafe(
+  request,
+  // The workers share one server: the same name twice would mix their cafés up in the console.
+  name = `کافه آزمون ${test.info().workerIndex}-${++cafes}`,
+) {
   const owner = `0912${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
   const response = await request.post("/api/setup", {
     data: {

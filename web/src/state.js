@@ -51,6 +51,7 @@ export const store = {
     refundPolicy: "تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود.",
     preorderEnabled: true,
     reviewsEnabled: false,
+    noShowDeposit: false,
   },
   cafeSchedule: {
     hours: /** @type {import("./types").OpeningHours[]} */ ([]),

@@ -27,6 +27,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - Booking messages are limited to 300 per active branch in 30 days (`SMS_MONTHLY_QUOTA_PER_BRANCH`, `0` for no limit); add credit for a café in the SaaS console.
 - Optional: `SUBSCRIPTION_TRIAL_DAYS` (default 14) sets a new café's trial. Existing trials keep their end date.
 - Apply `0027_menu_preorders.sql` with the Worker: it adds `menu_items` and `reservation_items`, and `branch_settings.preorder_enabled` (on). Customers see nothing new until a branch's menu is written.
+- Apply `0029_no_show_deposits.sql` with the Worker: it adds `branch_settings.no_show_deposit` (off).
 - Apply `0028_visit_reviews.sql` with the Worker: it adds `reviews` and `branch_settings.reviews_enabled` (off).
 - To send the survey after a visit by SMS, register a Kavenegar template whose text links to `https://<your site>/r/%token` and set `KAVENEGAR_REVIEW_TEMPLATE`. Without it guests can rate a visit only from tracking.
 - Apply `0023_cafe_visitors.sql` with the Worker: it adds the `cafe_visitors` table of visitors who say who they are on a café's page.
@@ -36,6 +37,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- **A deposit from guests who do not come.** With «بیعانه از مشتری بدقول» in the deposit settings, a guest who missed two bookings in a row at the café must pay the deposit to book online, even where nobody else does; one visit clears it. The dashboard shows how many bookings a guest missed. Off by default.
 - **Booking QR code and banners.** «QR و بنر رزرو» in the panel draws, for the branch on screen, an A4 poster to print, an Instagram story and a plain QR code, light or dark, with the café's own 3D front at dusk and a headline the owner can change; to download or, on a phone, share. The code holds the internal address, so it keeps working after the link name is changed.
 - **A survey after the visit.** Where a branch turns it on («نظر مشتری‌ها» in the panel), a completed booking is followed by one SMS with a link to rate the visit from 1 to 5 stars and comment: half an hour later, never at night, at most once a month per guest, and counted in the SMS quota. Guests can also rate from tracking. Managers see the average, the count of each rating and every answer, with low ones marked and a link to call the guest, and tick the comments the booking page shows by first name. The average there counts every rating.
 - **Menu and pre-order.** Owners and branch managers write each branch's menu under «منو و پیش‌سفارش»: items by section with prices, taken off sale with one tick, starting from a sample if they like. Customers can add items to their booking, priced on the server and paid at the café; the confirmation and tracking show them. The dashboard lists the day's pre-orders by time, for the barista too, without who booked. The 3D menu board shows the café's own coffees and drinks with prices. Pre-ordering can be switched off per branch.

@@ -25,6 +25,7 @@ New API tests should use the shared fixture in `tests/helpers/worker.mjs`: `setu
 | `maintenance.test.mjs` | Background work on requests, and its throttling |
 | `time-formats.test.mjs` | Every stored instant is ISO UTC, reminder times, migration `0018`, and Tehran-clock display |
 | `menu-preorder.test.mjs` | The menu and who may edit it, pre-orders priced on the server and kept at their price, refused items, switching pre-orders off, and the dashboard's list for each role |
+| `no-shows.test.mjs` | The deposit asked from guests who missed two bookings in a row, and from nobody else |
 | `reviews.test.mjs` | The survey after a visit: when it is asked and sent, answered once, who reads it, and what customers see |
 | `openapi.test.mjs` | `docs/openapi.yaml` documents exactly the routes the API serves, and its references resolve |
 | `configuration-docs.test.mjs` | Every environment variable the Worker reads is in `docs/configuration.md` and `.env.example` |
