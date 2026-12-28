@@ -26,6 +26,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 - With `PAYMENT_GATEWAY` and `ZARINPAL_MERCHANT_ID` set, owners pay the subscription online and it is applied without review. Set `SMS_PACK_PRICE_RIALS` (and optionally `SMS_PACK_SIZE`, default 500) to sell SMS packs. Make one sandbox payment of each first.
 - Booking messages are limited to 300 per active branch in 30 days (`SMS_MONTHLY_QUOTA_PER_BRANCH`, `0` for no limit); add credit for a café in the SaaS console.
 - Optional: `SUBSCRIPTION_TRIAL_DAYS` (default 14) sets a new café's trial. Existing trials keep their end date.
+- Apply `0027_menu_preorders.sql` with the Worker: it adds `menu_items` and `reservation_items`, and `branch_settings.preorder_enabled` (on). Customers see nothing new until a branch's menu is written.
 - Apply `0023_cafe_visitors.sql` with the Worker: it adds the `cafe_visitors` table of visitors who say who they are on a café's page.
 - Optional: `RATE_LIMIT_VISITORS_PER_IP_HOUR` (default 60) limits visits recorded from one address.
 - Optional: `RATE_LIMIT_HOLDS_PER_IP_HOUR` (default 30) limits table holds. `VIRTUAL_CAFE` is no longer read; remove it if set.
@@ -33,6 +34,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- **Menu and pre-order.** Owners and branch managers write each branch's menu under «منو و پیش‌سفارش»: items by section with prices, taken off sale with one tick, starting from a sample if they like. Customers can add items to their booking, priced on the server and paid at the café; the confirmation and tracking show them. The dashboard lists the day's pre-orders by time, for the barista too, without who booked. The 3D menu board shows the café's own coffees and drinks with prices. Pre-ordering can be switched off per branch.
 - **Mizo is now Cafiew (کافیو)**, from café and view, with a new logo: an eye whose pupil is a coffee bean, with steam above it. The name and logo appear on the sales page, café pages, the staff panel, the SaaS console, payment descriptions and the browser tab; the logo files are in `brand/`. Internal names (the `mizo` database, cookies and stored keys) stay, so sessions and saved data carry over.
 - The site without a café is now a sales page for café owners: features, how setup works, a price table, questions and answers, and a free-trial button on every section. Its prices, trial length, SMS allowance and founding places come from the server's settings (`GET /api/pricing`), so they follow the `SUBSCRIPTION_…` variables. Optional `SHOWCASE_CAFE` links an example café and `SUPPORT_PHONE` shows a support number.
 - Owners pay the subscription online through ZarinPal, a month or a year, and it is extended at once when they return from the bank; card to card stays as a second way. They can also buy SMS packs online. The SaaS console lists the latest online payments.
@@ -105,6 +107,9 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Fixed
 
+- The «بازگشت» and close buttons of the panel's dialogs did nothing; only Esc closed them. They work again and return to the dialog before.
+- The day shown at the top of the dashboard was white on white.
+- On a slow connection, moving on to the next field of the booking form before the table's hold was answered sent a second hold, which the customer's own first one refused: the form disappeared as if the table were taken. Holds now go one at a time, and a booking waits for the one on its way.
 - A café closing at or after midnight (for example 16:00 to 01:00) showed no bookable times at all; it now takes bookings until it closes, and the schedule marks such days «بسته‌شدن بعد از نیمه‌شب». The schedule lists the week from Saturday.
 - After midnight the staff dashboard shows a table taken by last night's late booking as occupied.
 - The staff list of a day left out a booking at 23:59.

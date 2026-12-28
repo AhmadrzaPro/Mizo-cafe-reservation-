@@ -10,11 +10,15 @@ export const test = base.extend({
   // Whether the café page asks the visitor who they are. Off by default: this device already
   // answered, so the question does not stand in the way of every other test.
   askGuest: [false, { option: true }],
-  page: async ({ page, askGuest }, use) => {
+  // Whether the test has the server refuse a request: Chrome logs the 409 as a console error.
+  expectConflict: [false, { option: true }],
+  page: async ({ page, askGuest, expectConflict }, use) => {
     const problems = [];
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console: ${message.text()}`);
+      if (message.type() !== "error") return;
+      if (expectConflict && /status of 409/.test(message.text())) return;
+      problems.push(`console: ${message.text()}`);
     });
     // Runs in the page, where the CSP reports violations as events.
     await page.addInitScript(() =>

@@ -16,7 +16,22 @@ export function syncModalScrollLock() {
   }
 }
 
+/** Closes a dialog from its close or back button, and reopens the one it goes back to. */
+function closeFromButton(/** @type {MouseEvent} */ event) {
+  const button = /** @type {HTMLElement | null} */ (
+      /** @type {Element} */ (event.target).closest(".dialog-close")
+    ),
+    dialog = button?.closest("dialog");
+  if (!button || !dialog) return;
+  dialog.close();
+  const back = /** @type {HTMLDialogElement | null} */ (
+    button.dataset.backTo ? document.getElementById(button.dataset.backTo) : null
+  );
+  if (back && !back.open) back.showModal();
+}
+
 export function wireModal() {
+  document.addEventListener("click", closeFromButton);
   new MutationObserver(syncModalScrollLock).observe(document.body, {
     subtree: true,
     attributes: true,

@@ -161,6 +161,41 @@ export interface OpsReservation {
   internalNotes: string;
   source: string;
   createdAt: string;
+  preorder?: Preorder | null;
+}
+
+/** What was pre-ordered with a booking, at the prices it was ordered at. */
+export interface Preorder {
+  items: { name: string; priceRials: number; quantity: number }[];
+  totalRials: number;
+}
+
+/** A day's pre-order on the dashboard: what the bar has to make, for which table and when. */
+export interface OpsPreorder extends Preorder {
+  time: string;
+  tables: string[];
+  partySize: number;
+  status: string;
+  customerName: string;
+  trackingCode: string;
+}
+
+export type MenuCategory = "coffee" | "hot" | "cold" | "food" | "dessert";
+
+export interface MenuItem {
+  id?: string;
+  category: MenuCategory;
+  name: string;
+  nameEn: string;
+  priceRials: number;
+  available: boolean;
+}
+
+/** A branch's menu: what customers can pre-order with a booking. */
+export interface Menu {
+  categories: { id: MenuCategory; label: string }[];
+  preorderEnabled: boolean;
+  items: MenuItem[];
 }
 
 export interface OpsTable {
@@ -218,6 +253,8 @@ export interface OpsData {
   nextReservation: OpsReservation | null;
   /** Guests still seated after their time, soonest next booking first. */
   alerts?: OverstayAlert[];
+  /** The day's pre-orders still to make or being served, by time. */
+  preorders?: OpsPreorder[];
 }
 
 export interface OverstayAlert {

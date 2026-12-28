@@ -44,6 +44,16 @@ export const schemas = {
     ),
     source: text(20),
     holdToken: text(80),
+    items: z.optional(
+      z
+        .array(
+          z.looseObject({
+            id: text(80),
+            quantity: z.optional(z.union([z.number(), z.string().check(z.maxLength(3))])),
+          }),
+        )
+        .check(z.maxLength(40)),
+    ),
   }),
   hold: z.looseObject({
     date: text(10),

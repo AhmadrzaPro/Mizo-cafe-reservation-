@@ -52,6 +52,7 @@ import {
 } from "./saas-admin.js";
 import { InvalidBodyError, readBody, schemas } from "./schemas.js";
 import { completeSubscriptionPayment, startSubscriptionPayment } from "./subscription-payments.js";
+import { readMenu, writeMenu } from "./menu.js";
 import { readSchedule, readSettings, writeSchedule, writeSettings } from "./settings.js";
 import { readSetup, writeSetup } from "./setup.js";
 import { listStaff, saveStaff } from "./staff.js";
@@ -577,6 +578,22 @@ app.post(`${BRANCH}/visitors`, loadBranch, async (c) => {
   return recordVisit(c.env.DB, c.get("branch"), await readBody(c.req.raw, schemas.visitor));
 });
 app.all(`${BRANCH}/visitors`, methodNotAllowed);
+// The branch's menu: what customers can pre-order with a booking, and the whole menu for staff
+// who manage it (menu.js).
+const menuAccess = requireBranch("menu.write", "اجازه ویرایش منو را ندارید.");
+app.get(`${BRANCH}/menu`, loadBranch, async (c) =>
+  reply(await readMenu(c.env.DB, c.get("branch"), await branchSettings(c))),
+);
+app.get(`${BRANCH}/menu/all`, menuAccess, async (c) =>
+  reply(await readMenu(c.env.DB, c.get("branch"), await branchSettings(c), true)),
+);
+app.put(`${BRANCH}/menu`, menuAccess, async (c) => {
+  if (Number(c.req.header("content-length") || 0) > 100000)
+    return reply({ error: "payload_too_large" }, 413);
+  return writeMenu(c.env.DB, c.get("branch"), await readJson(c.req.raw), await branchSettings(c));
+});
+app.all(`${BRANCH}/menu`, methodNotAllowed);
+app.all(`${BRANCH}/menu/all`, methodNotAllowed);
 app.all(`${BRANCH}/holds`, methodNotAllowed);
 app.all(`${BRANCH}/holds/:id`, methodNotAllowed);
 app.get(`${BRANCH}/reservations`, branchWrite("reservations"), async (c) => {

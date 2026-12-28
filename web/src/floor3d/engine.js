@@ -1842,6 +1842,10 @@ export function createFloor(container, hooks) {
     setLocation(/** @type {import("./place.js").CafeLocation | null} */ loc) {
       scenery.setLocation(loc);
     },
+    /** The café's coffees and drinks, with prices, on the menu board; null for the house list. */
+    setMenu(/** @type {import("./scenery.js").MenuColumn[] | null} */ columns) {
+      scenery.setMenu(columns);
+    },
     /** Moves between the menu board's columns on a narrow screen: -1 right, 1 left. */
     menuColumn,
     /**
@@ -2099,6 +2103,7 @@ export function createFloor(container, hooks) {
     "setBrand",
     "setGuest",
     "setLocation",
+    "setMenu",
   ]) {
     const method = /** @type {any} */ (api)[name];
     /** @type {any} */ (api)[name] = (...args) => {

@@ -149,11 +149,20 @@ export interface ElementIds {
   "maxPartyMinus": HTMLButtonElement;
   "maxPartyPlus": HTMLButtonElement;
   "maxPartyValue": HTMLElement;
+  "menuBranch": HTMLElement;
+  "menuDialog": HTMLDialogElement;
+  "menuPreorder": HTMLInputElement;
+  "menuSample": HTMLElement;
+  "menuSampleFill": HTMLButtonElement;
+  "menuSections": HTMLElement;
+  "menuStatus": HTMLElement;
+  "menuSwitchNote": HTMLElement;
   "noticeCount": HTMLElement;
   "openBranches": HTMLButtonElement;
   "openControlCenter": HTMLButtonElement;
   "openLoyalty": HTMLButtonElement;
   "openMapEditor": HTMLButtonElement;
+  "openMenuEditor": HTMLButtonElement;
   "openOperations": HTMLButtonElement;
   "openReports": HTMLButtonElement;
   "openSchedule": HTMLButtonElement;
@@ -181,7 +190,9 @@ export interface ElementIds {
   "opsMapViewport": HTMLElement;
   "opsMobileExit": HTMLButtonElement;
   "opsNextReservation": HTMLElement;
+  "opsOrder": HTMLElement;
   "opsPartySize": HTMLInputElement;
+  "opsPreorders": HTMLElement;
   "opsRefresh": HTMLButtonElement;
   "opsReservationDate": HTMLInputElement;
   "opsReservationDialog": HTMLDialogElement;
@@ -236,6 +247,7 @@ export interface ElementIds {
   "saveBranch": HTMLButtonElement;
   "saveCafeLink": HTMLButtonElement;
   "saveControls": HTMLButtonElement;
+  "saveMenu": HTMLButtonElement;
   "saveOperationalReservation": HTMLButtonElement;
   "savePaymentSettings": HTMLButtonElement;
   "saveSchedule": HTMLButtonElement;

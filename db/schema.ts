@@ -97,6 +97,7 @@ export const branchSettings = sqliteTable("branch_settings", {
   depositPeakEnd: text("deposit_peak_end").notNull().default("22:00"),
   paymentDeadlineMinutes: integer("payment_deadline_minutes").notNull().default(15),
   refundPolicy: text("refund_policy").notNull().default("تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود."),
+  preorderEnabled: integer("preorder_enabled", { mode: "boolean" }).notNull().default(true),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -343,3 +344,26 @@ export const subscriptionPayments = sqliteTable("subscription_payments", {
   reviewedAt: text("reviewed_at"),
   reviewedBy: text("reviewed_by"),
 }, (table) => [index("idx_subscription_payments_status").on(table.status, table.createdAt), index("idx_subscription_payments_cafe").on(table.cafeId, table.createdAt), uniqueIndex("idx_subscription_payments_authority").on(table.method, table.authority)]);
+
+export const menuItems = sqliteTable("menu_items", {
+  id: text("id").primaryKey(),
+  branchId: text("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  name: text("name").notNull(),
+  nameEn: text("name_en").notNull().default(""),
+  priceRials: integer("price_rials").notNull(),
+  available: integer("available", { mode: "boolean" }).notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [index("idx_menu_items_branch").on(table.branchId, table.sortOrder)]);
+
+export const reservationItems = sqliteTable("reservation_items", {
+  id: text("id").primaryKey(),
+  reservationId: text("reservation_id").notNull().references(() => reservations.id, { onDelete: "cascade" }),
+  menuItemId: text("menu_item_id").references(() => menuItems.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  priceRials: integer("price_rials").notNull(),
+  quantity: integer("quantity").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [index("idx_reservation_items_reservation").on(table.reservationId)]);
