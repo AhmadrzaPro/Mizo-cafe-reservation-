@@ -72,6 +72,9 @@ export const schemas = {
     months: z.optional(z.union([z.literal(1), z.literal(12)])),
   }),
   smsCredit: z.looseObject({ add: z.number() }),
+  payout: z.looseObject({ amountRials: z.number(), reference: text(60) }),
+  payoutAccount: z.looseObject({ iban: text(60), holder: text(200) }),
+  guest: z.looseObject({ mobile }),
   subscriptionPay: z.looseObject({
     kind: z.optional(z.enum(["subscription", "sms"])),
     months: z.optional(z.union([z.literal(1), z.literal(12)])),

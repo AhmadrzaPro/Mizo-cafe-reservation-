@@ -383,8 +383,253 @@ const download = (name, button) =>
   now.addEventListener("click", () => download("now", now));
 }
 
+/** @typedef {import("./types").SaasSettlements} SaasSettlements */
+/** "IR12 3456 …", easier to copy and compare. @param {string} iban */
+const spacedIban = (iban) => iban.replace(/(.{4})(?=.)/g, "$1 ");
+
+/** @param {SaasSettlements} data */
+function renderSettlements(data) {
+  required("#saasSettlementState").textContent = data.totals.dueRials
+    ? `قابل تسویه: ${formatToman(data.totals.dueRials)}`
+    : "چیزی برای تسویه نیست";
+  required("#saasSettlementNote").textContent =
+    `بیعانه‌ها به حساب درگاه شما می‌آید و مال کافه‌هاست. بیعانه‌ی هر رزرو بعد از پایان آن قابل تسویه می‌شود؛ رزروی که بسته نشده، ${faDigits(data.settleAfterDays)} روز بعد از زمانش. کارمزد درگاه از این مبلغ‌ها کم نشده است.`;
+  required("#saasRefunds").hidden = !data.refunds.length;
+  const refunds = required("#saasRefundList");
+  refunds.replaceChildren();
+  for (const refund of data.refunds) {
+    const row = document.createElement("article");
+    row.className = "saas-payment-row";
+    setHtml(
+      row,
+      html`<div>
+          <h3>${refund.customerName} · ${refund.cafeName}</h3>
+          <p>رزرو ${refund.trackingCode} · ثبت ${when(refund.createdAt)}</p>
+          <p>
+            زرین‌پال
+            ${refund.gatewayReference}${refund.cardPan && html` · کارت <bdi dir="ltr">${refund.cardPan}</bdi>`}
+          </p>
+        </div>
+        <b>${formatToman(refund.amountRials)}</b>
+        <div class="saas-payment-actions"><button type="button">واریز شد</button></div>`,
+    );
+    const button = /** @type {HTMLButtonElement} */ (required("button", row));
+    button.addEventListener("click", () => {
+      if (
+        confirm(
+          `${formatToman(refund.amountRials)} از پنل زرین‌پال به «${refund.customerName}» برگردانده شد؟`,
+        )
+      )
+        settle(
+          [button],
+          `/api/saas/refunds/${encodeURIComponent(refund.id)}/sent`,
+          { method: "POST" },
+          "ثبت بازپرداخت انجام نشد.",
+        );
+    });
+    refunds.append(row);
+  }
+  const list = required("#saasSettlementList");
+  list.replaceChildren();
+  if (!data.cafes.length)
+    setHtml(list, html`<div class="saas-empty">هنوز بیعانه‌ی آنلاینی پرداخت نشده است.</div>`);
+  for (const cafe of data.cafes) list.append(settlementRow(cafe));
+  required("#saasPayouts").hidden = !data.payouts.length;
+  const payouts = required("#saasPayoutList");
+  setHtml(
+    payouts,
+    html`${data.payouts.map(
+      (payout) =>
+        html`<article class="saas-online-row">
+          <div>
+            <h3>${payout.cafeName} · ${formatToman(payout.amountRials)}</h3>
+            <p>
+              ${when(payout.createdAt)} · پیگیری ${payout.reference}${payout.voided && " · لغو شده"}
+            </p>
+            ${payout.iban && html`<p><bdi dir="ltr">${spacedIban(payout.iban)}</bdi></p>`}
+          </div>
+          ${!payout.voided && html`<button type="button" data-payout="${payout.id}">اشتباه بود</button>`}
+        </article>`,
+    )}`,
+  );
+  for (const button of payouts.querySelectorAll("button"))
+    button.addEventListener("click", () => {
+      if (confirm("این واریز از حساب کافه برداشته شود؟ فقط وقتی بزنید که اشتباه ثبت شده است."))
+        settle(
+          [button],
+          `/api/saas/payouts/${encodeURIComponent(button.dataset.payout || "")}`,
+          { method: "DELETE" },
+          "لغو واریز انجام نشد.",
+        );
+    });
+}
+/** One café's balance with the form that records a transfer to it. */
+function settlementRow(/** @type {SaasSettlements["cafes"][number]} */ cafe) {
+  const row = document.createElement("article");
+  row.className = "saas-settlement-row";
+  /** @type {[string, number][]} */
+  const figures = [
+    ["دریافت‌شده", cafe.receivedRials],
+    ["بازپرداخت", cafe.refundedRials],
+    ["رزروهای پیش رو", cafe.upcomingRials],
+    ["تسویه‌شده", cafe.settledRials],
+  ];
+  setHtml(
+    row,
+    html`<header>
+        <div>
+          <h3>${cafe.name}</h3>
+          ${
+            cafe.iban
+              ? html`<p><bdi dir="ltr">${spacedIban(cafe.iban)}</bdi> · ${cafe.holder}</p>`
+              : html`<p class="saas-warning">هنوز شماره شبا ثبت نکرده است</p>`
+          }
+        </div>
+        <div class="saas-due">
+          <span>${cafe.dueRials < 0 ? "طلب کافیو از کافه" : "قابل تسویه"}</span
+          ><b>${formatToman(Math.abs(cafe.dueRials))}</b>
+        </div>
+      </header>
+      <dl>
+        ${figures.map(
+          ([label, rials]) =>
+            html`<div>
+              <dt>${label}</dt>
+              <dd>${formatToman(rials)}</dd>
+            </div>`,
+        )}
+      </dl>
+      ${
+        cafe.lateRials > 0 &&
+        html`<p class="saas-warning">
+          ${formatToman(cafe.lateRials)} بعد از لغو رزرو یا دو بار پرداخت شده و باید به مشتری
+          برگردد؛ کافه هنوز بازپرداختش را ثبت نکرده است.
+        </p>`
+      }
+      ${
+        cafe.dueRials > 0 &&
+        html`<form>
+          <label
+            >مبلغ واریز (تومان)<input
+              name="amount"
+              inputmode="numeric"
+              maxlength="16"
+              value="${faCount(Math.floor(cafe.dueRials / 10))}"
+              required /></label
+          ><label
+            >شماره پیگیری بانک<input
+              name="reference"
+              dir="ltr"
+              maxlength="40"
+              autocomplete="off"
+              required /></label
+          ><button type="submit">ثبت واریز</button>
+        </form>`
+      }`,
+  );
+  row.querySelector("form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const form = /** @type {HTMLFormElement} */ (event.currentTarget),
+      value = (/** @type {string} */ name) =>
+        latinDigits(/** @type {HTMLInputElement} */ (form.elements.namedItem(name)).value).trim(),
+      amountRials = Number(value("amount").replace(/[^0-9]/g, "")) * 10;
+    if (
+      !confirm(
+        `${formatToman(amountRials)} به حساب «${cafe.name}» واریز کرده‌اید؟ این‌جا فقط ثبت می‌شود و پولی جابه‌جا نمی‌شود.`,
+      )
+    )
+      return;
+    settle(
+      [/** @type {HTMLButtonElement} */ (required("button", form))],
+      `/api/saas/cafes/${encodeURIComponent(cafe.id)}/payouts`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ amountRials, reference: value("reference") }),
+      },
+      "ثبت واریز انجام نشد.",
+    );
+  });
+  return row;
+}
+/** Sends one change to the settlements and shows the new report. */
+const settle = (
+  /** @type {HTMLButtonElement[]} */ buttons,
+  /** @type {string} */ path,
+  /** @type {RequestInit} */ init,
+  /** @type {string} */ failure,
+) => run(buttons, async () => renderSettlements(await api(path, init, failure)));
+async function refreshSettlements() {
+  try {
+    renderSettlements(await api("/api/saas/settlements", undefined, "گزارش تسویه دریافت نشد."));
+  } catch (error) {
+    required("#saasSettlementNote").textContent = error instanceof Error ? error.message : "";
+  }
+}
+
+// Deleting a guest's data: the number is looked up first, so a mistyped one deletes nobody.
+{
+  const form = required("#saasGuestForm"),
+    input = /** @type {HTMLInputElement} */ (required("#saasGuestMobile")),
+    find = /** @type {HTMLButtonElement} */ (required("#saasGuestFind")),
+    result = required("#saasGuestResult"),
+    ask = (
+      /** @type {string} */ path,
+      /** @type {string} */ mobile,
+      /** @type {string} */ failure,
+    ) =>
+      api(
+        path,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mobile }),
+        },
+        failure,
+      );
+  input.addEventListener("input", () => result.replaceChildren());
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    result.replaceChildren();
+    run([find], async () => {
+      const guest = await ask("/api/saas/guests/find", input.value, "جست‌وجو انجام نشد.");
+      setHtml(
+        result,
+        html`<article class="saas-payment-row">
+          <div>
+            <h3><bdi dir="ltr">${faDigits(guest.mobile)}</bdi></h3>
+            <p>${faDigits(guest.bookings)} رزرو · ${guest.cafes.join("، ")}</p>
+            ${guest.blocked && html`<p class="saas-warning">${guest.blocked}</p>`}
+          </div>
+          <div class="saas-payment-actions">
+            ${
+              !guest.blocked &&
+              html`<button type="button" class="saas-reject">حذف همه‌ی اطلاعات</button>`
+            }
+          </div>
+        </article>`,
+      );
+      const erase = result.querySelector("button");
+      erase?.addEventListener("click", () => {
+        if (
+          !confirm(
+            `اطلاعات ${faDigits(guest.mobile)} از همه‌ی کافه‌ها برای همیشه حذف شود؟ این کار برگشت ندارد.`,
+          )
+        )
+          return;
+        run([erase], async () => {
+          await ask("/api/saas/guests/erase", guest.mobile, "حذف اطلاعات انجام نشد.");
+          input.value = "";
+          setHtml(result, html`<p class="saas-done">اطلاعات این مشتری حذف شد.</p>`);
+        });
+      });
+    });
+  });
+}
+
 async function refresh() {
   refreshBackups();
+  refreshSettlements();
   const button = /** @type {HTMLButtonElement} */ (required("#refreshSaas"));
   await run([button], async () => {
     try {

@@ -6,6 +6,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Upgrade
 
+- Apply migration `0030_deposit_settlements.sql` (deposit settlements) before deploying. Refunds recorded earlier count as already sent.
 - Create the backup bucket before deploying: `npx wrangler r2 bucket create cafiew-backups` ([docs/backups.md](docs/backups.md)). `wrangler.toml` now binds it as `BACKUPS`, and the deploy needs it to exist. No migration.
 - Set `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` and `SUPPORT_PHONE` for the new `/terms` and `/privacy` pages.
 - Apply migrations `0015` to `0022` together with the new Worker, and do not run the old Worker against the migrated database: it would misread session and sign-in code expiry. See [docs/deployment.md](docs/deployment.md#upgrading-an-existing-database).
@@ -39,6 +40,9 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- **Settling deposits with cafés.** Every café's deposits arrive in the platform's one gateway account. The console («تسویه با کافه‌ها») now shows what each café is owed, what was paid on and what belongs to bookings still to come, and records each transfer by its bank reference. The café's owner enters a Sheba and sees the same balance in the payments dialog. See [docs/payments.md](docs/payments.md#paying-the-cafés).
+- **Refunds are sent by the platform.** A café's "refund" used to ask staff to return the money in a gateway panel they cannot open. It now records the refund, and the console lists it until the platform owner has sent it.
+- **Deleting a guest's data** on request: the café's owner from the customer club, for that café, or the platform owner by mobile, for every café. Name, mobile, notes, messages and comments go; bookings, ratings and payment amounts stay without a person. Refused while a booking or refund is open. Known-guest counts in the reports drop accordingly.
 - A daily backup of the whole database to R2, kept 30 days (the first of each month for six months). The console lists them, warns when one is late, and can make or download one ([docs/backups.md](docs/backups.md)).
 - Terms (`/terms`) and privacy (`/privacy`) pages, linked from the sales page, café setup, the visitor's introduction and the booking form. `terms` and `privacy` can no longer be a café's link name.
 - **A deposit from guests who do not come.** With «بیعانه از مشتری بدقول» in the deposit settings, a guest who missed two bookings in a row at the café must pay the deposit to book online, even where nobody else does; one visit clears it. The dashboard shows how many bookings a guest missed. Off by default.

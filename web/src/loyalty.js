@@ -45,11 +45,40 @@ export function renderLoyalty() {
           </div>
         </div>
         <strong>${faDigits(customer.points)}<small> امتیاز</small></strong
-        >${data.canWrite && html`<button type="button">تغییر امتیاز</button>`}`,
+        >${data.canWrite && html`<button type="button" data-adjust>تغییر امتیاز</button>`}${data.canErase && html`<button type="button" class="erase-customer" data-erase>حذف اطلاعات</button>`}`,
     );
-    item.querySelector("button")?.addEventListener("click", () => openLoyaltyAdjust(customer));
+    item
+      .querySelector("[data-adjust]")
+      ?.addEventListener("click", () => openLoyaltyAdjust(customer));
+    const erase = /** @type {HTMLButtonElement | null} */ (item.querySelector("[data-erase]"));
+    erase?.addEventListener("click", () => eraseCustomer(customer, erase));
     list.appendChild(item);
   });
+}
+/** Deletes what the café keeps about a guest who asked for it. */
+async function eraseCustomer(customer, button) {
+  if (
+    !confirm(
+      `اطلاعات «${customer.name}» برای همیشه حذف شود؟ نام، موبایل، امتیاز، یادداشت‌ها، پیامک‌ها و نظرش پاک می‌شود. رزروهای قبلی بدون نام در گزارش‌ها می‌ماند. این کار برگشت ندارد.`,
+    )
+  )
+    return;
+  button.disabled = true;
+  byId("loyaltyError").textContent = "";
+  try {
+    const response = await fetch(`/api/loyalty/${encodeURIComponent(customer.id)}`, {
+        method: "DELETE",
+      }),
+      data = await safeResponseJson(response, "حذف اطلاعات انجام نشد.");
+    if (!response.ok) throw new Error(data.message || "حذف اطلاعات انجام نشد.");
+    await fetchLoyalty();
+  } catch (err) {
+    byId("loyaltyError").textContent = readableError(
+      err,
+      "حذف اطلاعات انجام نشد. دوباره تلاش کنید.",
+    );
+    button.disabled = false;
+  }
 }
 export async function fetchLoyalty() {
   const error = byId("loyaltyError"),

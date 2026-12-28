@@ -27,6 +27,8 @@ New API tests should use the shared fixture in `tests/helpers/worker.mjs`: `setu
 | `menu-preorder.test.mjs` | The menu and who may edit it, pre-orders priced on the server and kept at their price, refused items, switching pre-orders off, and the dashboard's list for each role |
 | `no-shows.test.mjs` | The deposit asked from guests who missed two bookings in a row, and from nobody else |
 | `reviews.test.mjs` | The survey after a visit: when it is asked and sent, answered once, who reads it, and what customers see |
+| `settlements.test.mjs` | What each café is owed from deposits, payouts, refunds still to be sent, the owner's view and Sheba checks |
+| `guests.test.mjs` | Deleting a guest: no trace of them in any table, bookings and money kept, and who may do it |
 | `openapi.test.mjs` | `docs/openapi.yaml` documents exactly the routes the API serves, and its references resolve |
 | `configuration-docs.test.mjs` | Every environment variable the Worker reads is in `docs/configuration.md` and `.env.example` |
 | `table-holds.test.mjs` | Table holds: hidden from availability, single under concurrent requests, used by the holder's booking and refused to others by the trigger, release, expiry and cleanup, per-client cap and rate limit, and a settings save answering with the computed fields |

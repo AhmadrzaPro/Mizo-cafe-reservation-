@@ -34,7 +34,28 @@ When it goes wrong:
 | The hold was released while the money was being verified | `late`: the payment is recorded on the cancelled reservation so staff can refund it |
 | The same callback arrives again | The deposit is marked paid once; later arrivals change nothing |
 
-**Refunds** are made in the ZarinPal panel. "Refund" in the payments dialog then records it (provider `manual`) and cancels the reservation.
+**Refunds.** The money is in the platform's ZarinPal account, so a refund takes two steps:
+
+1. The café presses "refund" in its payments dialog. That records it (provider `manual`), cancels the reservation and takes the amount off the café's balance.
+2. The console lists it under «بازپرداخت‌های منتظر واریز به مشتری» with the ZarinPal reference. The platform owner returns the money in the ZarinPal panel and presses «واریز شد» (`sent_at`). Until then the café sees it as waiting.
+
+### Paying the cafés
+
+Every café's deposits arrive in one ZarinPal account and belong to the cafés. The console («تسویه با کافه‌ها») shows for each café:
+
+| Figure | Counts |
+| --- | --- |
+| Ready to pay (قابل تسویه) | Unrefunded deposits of bookings that are over, less what was paid on |
+| Bookings to come (رزروهای پیش رو) | Deposits the café may still have to refund |
+| Late or duplicate payments | Money that belongs to the guest and waits for a refund; never paid on |
+
+A booking is over once it is completed or missed. One left open, or cancelled without a refund, counts as over 3 days after its time.
+
+Transfer the money at the bank, then record it with the bank's reference: the app moves no money itself. A payout above the balance or with a reference already used is refused. «اشتباه بود» takes back one recorded by mistake and keeps it in the history. A deposit refunded after it was paid on makes the balance negative and comes off the next payout.
+
+ZarinPal's own fee is not known to the app and is not deducted; agree with each café who bears it. Simulated payments count only with `DEMO_MODE=true`.
+
+The café's owner enters a Sheba (checked by its check digits) and sees the balance and payouts in the payments dialog. Branch managers and other staff do not.
 
 ### Before going live
 

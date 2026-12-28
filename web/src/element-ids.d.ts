@@ -40,6 +40,7 @@ export interface ElementIds {
   "cafeLinkError": HTMLElement;
   "cafeLinkForm": HTMLFormElement;
   "cafeLinkOrigin": HTMLElement;
+  "cafeSettlement": HTMLElement;
   "closureEnd": HTMLInputElement;
   "closureList": HTMLElement;
   "closureReason": HTMLInputElement;
@@ -223,6 +224,9 @@ export interface ElementIds {
   "paymentsPaid": HTMLElement;
   "paymentsPending": HTMLElement;
   "paymentsRefunded": HTMLElement;
+  "payoutAccountForm": HTMLFormElement;
+  "payoutHolder": HTMLInputElement;
+  "payoutIban": HTMLInputElement;
   "pricing": HTMLElement;
   "processSms": HTMLButtonElement;
   "refreshLoyalty": HTMLButtonElement;
@@ -264,6 +268,7 @@ export interface ElementIds {
   "saveMenu": HTMLButtonElement;
   "saveOperationalReservation": HTMLButtonElement;
   "savePaymentSettings": HTMLButtonElement;
+  "savePayoutAccount": HTMLButtonElement;
   "saveSchedule": HTMLButtonElement;
   "saveSetup": HTMLButtonElement;
   "saveSmsSettings": HTMLButtonElement;
@@ -271,6 +276,12 @@ export interface ElementIds {
   "scheduleDialog": HTMLDialogElement;
   "scheduleStatus": HTMLElement;
   "searchLoyalty": HTMLButtonElement;
+  "settlementDue": HTMLElement;
+  "settlementError": HTMLElement;
+  "settlementPayouts": HTMLElement;
+  "settlementRule": HTMLElement;
+  "settlementSettled": HTMLElement;
+  "settlementUpcoming": HTMLElement;
   "setupAddress": HTMLInputElement;
   "setupBranchName": HTMLInputElement;
   "setupCafeName": HTMLInputElement;

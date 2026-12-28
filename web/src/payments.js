@@ -23,7 +23,7 @@ export function fillPaymentSettings() {
 const paymentModes = {
   zarinpal: [
     "درگاه زرین‌پال",
-    "بیعانه آنلاین از درگاه زرین‌پال دریافت می‌شود. بازپرداخت را از پنل زرین‌پال انجام دهید و این‌جا ثبت کنید.",
+    "بیعانه از درگاه کافیو دریافت و به حساب شما تسویه می‌شود. بازپرداخت را این‌جا ثبت کنید تا کافیو پول را به مشتری برگرداند.",
   ],
   demo: ["درگاه آزمایشی", "جریان کامل پرداخت شبیه‌سازی می‌شود و پول واقعی جابه‌جا نمی‌شود."],
   none: [
@@ -74,7 +74,7 @@ export async function fetchPayments() {
             <b>${item.customerName}</b
             ><small
               >${item.trackingCode} · ${item.branchName} ·
-              ${formatPersianDate(item.createdAt)}</small
+              ${formatPersianDate(item.createdAt)}${item.awaitingTransfer && " · در انتظار واریز به مشتری"}</small
             >
           </div>
           <strong>${isRefund ? "−" : "+"}${money(item.amountRials)}</strong
@@ -85,7 +85,7 @@ export async function fetchPayments() {
           !confirm(
             data.mode === "demo"
               ? "بیعانه بازپرداخت و رزرو لغو شود؟"
-              : "ابتدا مبلغ را از پنل درگاه پرداخت به مشتری برگردانید. بازپرداخت این‌جا ثبت و رزرو لغو شود؟",
+              : "بازپرداخت ثبت و رزرو لغو شود؟ کافیو مبلغ را به مشتری برمی‌گرداند و از حساب شما نزد کافیو کم می‌شود.",
           )
         )
           return;
@@ -97,7 +97,7 @@ export async function fetchPayments() {
           error.textContent = result.message || "بازپرداخت انجام نشد";
           return;
         }
-        await Promise.all([fetchPayments(), fetchAvailability()]);
+        await Promise.all([fetchPayments(), fetchSettlement(), fetchAvailability()]);
       });
       list.appendChild(row);
     });
@@ -105,12 +105,48 @@ export async function fetchPayments() {
     error.textContent = err.message;
   }
 }
+/** What Cafiew holds for the café and where to send it; only its owner sees this. */
+function renderSettlement(data) {
+  byId("settlementDue").textContent = money(Math.max(0, data.dueRials));
+  byId("settlementUpcoming").textContent = money(data.upcomingRials);
+  byId("settlementSettled").textContent = money(data.settledRials);
+  byId("settlementRule").textContent =
+    data.dueRials < 0
+      ? `${money(-data.dueRials)} بعد از تسویه به مشتری برگشته و از تسویه‌ی بعدی کم می‌شود.`
+      : "بیعانه‌ی هر رزرو بعد از پایان آن آماده‌ی تسویه می‌شود.";
+  byId("payoutIban").value = data.iban;
+  byId("payoutHolder").value = data.holder;
+  setHtml(
+    byId("settlementPayouts"),
+    html`${data.payouts.map(
+      (payout) =>
+        html`<li>
+          <b>${money(payout.amountRials)}</b
+          ><span>${formatPersianDate(payout.createdAt)} · پیگیری ${payout.reference}</span>
+        </li>`,
+    )}`,
+  );
+}
+async function fetchSettlement() {
+  const owner = store.managerSession?.role === "owner";
+  byId("cafeSettlement").hidden = !owner;
+  if (!owner) return;
+  try {
+    const response = await fetch("/api/settlement"),
+      data = await response.json();
+    if (!response.ok) throw new Error(data.message);
+    renderSettlement(data);
+  } catch (err) {
+    byId("settlementError").textContent = err.message || "اطلاعات تسویه دریافت نشد.";
+  }
+}
 export async function openPayments() {
   adminDialog.close();
   byId("paymentsBranch").value = store.currentBranch;
   fillPaymentSettings();
   paymentsDialog.showModal();
-  await fetchPayments();
+  byId("settlementError").textContent = "";
+  await Promise.all([fetchPayments(), fetchSettlement()]);
 }
 
 export function wirePayments() {
@@ -120,6 +156,32 @@ export function wirePayments() {
     await switchBranch(byId("paymentsBranch").value);
     fillPaymentSettings();
     await fetchPayments();
+  };
+  byId("payoutAccountForm").onsubmit = async (event) => {
+    event.preventDefault();
+    const button = byId("savePayoutAccount"),
+      error = byId("settlementError");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const response = await fetch("/api/settlement", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            iban: byId("payoutIban").value,
+            holder: byId("payoutHolder").value,
+          }),
+        }),
+        data = await response.json();
+      if (!response.ok) throw new Error(data.message || "ذخیره حساب انجام نشد.");
+      renderSettlement(data);
+      button.textContent = "ذخیره شد ✓";
+      setTimeout(() => (button.textContent = "ذخیره حساب"), 1400);
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
   };
   byId("savePaymentSettings").onclick = async () => {
     const button = byId("savePaymentSettings"),

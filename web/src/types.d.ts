@@ -139,6 +139,7 @@ export interface LoyaltyCustomer {
 
 export interface LoyaltyData {
   canWrite: boolean;
+  canErase: boolean;
   pointsPerVisit: number;
   rewardThreshold: number;
   stats: { total: number; points: number; returning: number };
@@ -365,6 +366,43 @@ export interface CafeProfile {
   branches: CafeBranch[];
 }
 
+/** GET /api/saas/settlements: deposits owed to cafés, and refunds to send to guests. */
+export interface SaasSettlements {
+  settleAfterDays: number;
+  totals: { dueRials: number; upcomingRials: number; settledRials: number };
+  cafes: {
+    id: string;
+    name: string;
+    iban: string;
+    holder: string;
+    receivedRials: number;
+    refundedRials: number;
+    lateRials: number;
+    upcomingRials: number;
+    settledRials: number;
+    /** Below zero when a deposit was refunded after it had been paid on. */
+    dueRials: number;
+  }[];
+  refunds: {
+    id: string;
+    cafeName: string;
+    customerName: string;
+    trackingCode: string;
+    amountRials: number;
+    gatewayReference: string;
+    cardPan: string;
+    createdAt: string;
+  }[];
+  payouts: {
+    id: string;
+    cafeName: string;
+    amountRials: number;
+    reference: string;
+    iban: string;
+    createdAt: string;
+    voided: boolean;
+  }[];
+}
 /** The console's backups of the database, newest first. */
 export interface SaasBackups {
   configured: boolean;

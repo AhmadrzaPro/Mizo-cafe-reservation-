@@ -43,6 +43,8 @@ Always restore into a **new, empty** database, never over the running one.
 4. Put the new database's name and id in `wrangler.toml`, run `npx wrangler d1 migrations apply cafiew-restored --remote` (it applies only migrations newer than the backup), and deploy.
 5. Sign in, and compare a café's bookings with what you expect.
 
+A guest whose data was deleted after the backup is in it again: delete them again after a restore.
+
 Bookings made after the backup are not in it. For a mistake in the last days, D1's own [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can go back to a given minute.
 
 Try a restore once before the first café pays, and again every few months.

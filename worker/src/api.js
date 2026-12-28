@@ -17,6 +17,7 @@ import { availability } from "./availability.js";
 import { branchRow, createBranch, updateBranch } from "./branches.js";
 import { updateCafeLink } from "./links.js";
 import { clientIp, InvalidJsonError, readJson, reply } from "./http.js";
+import { eraseCustomer, eraseGuest, findGuest } from "./guests.js";
 import { adjustLoyalty, readLoyalty } from "./loyalty.js";
 import { readMap, writeMap } from "./map.js";
 import {
@@ -57,6 +58,14 @@ import { readMenu, writeMenu } from "./menu.js";
 import { answerReview, publicReviews, readReview, readReviews, updateReview } from "./reviews.js";
 import { readSchedule, readSettings, writeSchedule, writeSettings } from "./settings.js";
 import { readSetup, writeSetup } from "./setup.js";
+import {
+  markRefundSent,
+  readCafeSettlement,
+  readSettlements,
+  recordPayout,
+  savePayoutAccount,
+  voidPayout,
+} from "./settlements.js";
 import { listStaff, saveStaff } from "./staff.js";
 import {
   onlineBookingPausedBySlug,
@@ -75,7 +84,7 @@ import { safeSlug } from "./util/ids.js";
 /** @typedef {import("./types").Env} Env */
 /** @typedef {import("./types").Staff} Staff */
 /** @typedef {import("./types").Branch} Branch */
-/** @typedef {{ Bindings: Env, Variables: { session: Staff, branch: Branch } }} AppEnv */
+/** @typedef {{ Bindings: Env, Variables: { session: Staff, branch: Branch, admin: { id: string } } }} AppEnv */
 /** @typedef {import("hono").Context<AppEnv>} Ctx */
 
 const methodNotAllowed = () => reply({ error: "method_not_allowed" }, 405);
@@ -190,6 +199,23 @@ app.get("/api/loyalty", requireStaff, (c) =>
 app.patch("/api/loyalty/:customer", requireStaff, async (c) =>
   adjustLoyalty(c.env.DB, c.get("session"), c.req.param("customer"), await readJson(c.req.raw)),
 );
+const ownsCustomers = requireOwner("فقط مالک کافه می‌تواند اطلاعات مشتری را حذف کند.");
+app.delete("/api/loyalty/:customer", ownsCustomers, (c) =>
+  eraseCustomer(c.env.DB, c.get("session"), c.req.param("customer")),
+);
+// The café's deposits held by the platform, and where it wants them paid.
+const ownsMoney = requireOwner("فقط مالک کافه به تسویه دسترسی دارد.");
+app.get("/api/settlement", ownsMoney, (c) =>
+  readCafeSettlement(c.env.DB, isDemo(c.env), c.get("session")),
+);
+app.put("/api/settlement", ownsMoney, async (c) =>
+  savePayoutAccount(
+    c.env.DB,
+    isDemo(c.env),
+    c.get("session"),
+    await readBody(c.req.raw, schemas.payoutAccount),
+  ),
+);
 app.get("/api/subscription", requireStaff, async (c) =>
   reply(
     await readSubscription(c.env.DB, c.get("session").cafe_id, subscriptionPaymentOptions(c.env)),
@@ -246,6 +272,7 @@ for (const path of [
   "/api/payments/:id/refund",
   "/api/loyalty",
   "/api/loyalty/:customer",
+  "/api/settlement",
   "/api/subscription",
   "/api/subscription/renew",
   "/api/subscription/card-transfer",
@@ -337,6 +364,48 @@ app.all("/api/saas/overview", async (c) =>
     ? methodNotAllowed()
     : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
 );
+
+// Deposits owed to cafés, and guests who ask for their data to be deleted.
+/** @type {import("hono").MiddlewareHandler<AppEnv>} */
+const requirePlatformOwner = async (c, next) => {
+  const admin = await requireSaasAdmin(c.env, c.req.raw);
+  if (!admin) return forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست.");
+  c.set("admin", admin);
+  await next();
+};
+app.get("/api/saas/settlements", requirePlatformOwner, (c) =>
+  readSettlements(c.env.DB, isDemo(c.env)),
+);
+app.post("/api/saas/cafes/:id/payouts", requirePlatformOwner, async (c) =>
+  recordPayout(
+    c.env.DB,
+    isDemo(c.env),
+    c.get("admin"),
+    c.req.param("id"),
+    await readBody(c.req.raw, schemas.payout),
+  ),
+);
+app.delete("/api/saas/payouts/:id", requirePlatformOwner, (c) =>
+  voidPayout(c.env.DB, isDemo(c.env), c.req.param("id")),
+);
+app.post("/api/saas/refunds/:id/sent", requirePlatformOwner, (c) =>
+  markRefundSent(c.env.DB, isDemo(c.env), c.req.param("id")),
+);
+app.post("/api/saas/guests/find", requirePlatformOwner, async (c) =>
+  findGuest(c.env.DB, await readBody(c.req.raw, schemas.guest)),
+);
+app.post("/api/saas/guests/erase", requirePlatformOwner, async (c) =>
+  eraseGuest(c.env.DB, await readBody(c.req.raw, schemas.guest)),
+);
+for (const path of [
+  "/api/saas/settlements",
+  "/api/saas/cafes/:id/payouts",
+  "/api/saas/payouts/:id",
+  "/api/saas/refunds/:id/sent",
+  "/api/saas/guests/find",
+  "/api/saas/guests/erase",
+])
+  app.all(path, requirePlatformOwner, methodNotAllowed);
 
 // The public price list shown on the sales page.
 app.get("/api/pricing", (c) => readPricing(c.env));

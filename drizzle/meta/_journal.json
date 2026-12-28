@@ -211,6 +211,13 @@
       "when": 1794873600000,
       "tag": "0029_no_show_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1794960000000,
+      "tag": "0030_deposit_settlements",
+      "breakpoints": true
     }
   ]
 }

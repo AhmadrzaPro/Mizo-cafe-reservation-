@@ -71,6 +71,7 @@ export async function readLoyalty(db, session, url) {
     pointsPerVisit: 10,
     rewardThreshold: 100,
     canWrite: hasPermission(session, "loyalty.write"),
+    canErase: session.role === "owner",
     stats: {
       total: Number(stats?.total || 0),
       returning: Number(stats?.returning_customers || 0),

@@ -1001,8 +1001,8 @@ paths:
       tags: [Payments]
       summary: Record a refund
       description: |
-        Gateway refunds are made in the gateway's panel; this records it (provider `manual`) and
-        cancels the reservation. In demo mode it refunds at once.
+        Records a gateway refund (provider `manual`) and cancels the reservation. The platform
+        owner then returns the money; until then the payment list shows it as `awaitingTransfer`. In demo mode it refunds at once.
       security: [{ staffSession: [payments.write] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, description: "The payment transaction id." }
@@ -1093,6 +1093,48 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error", description: "`customer_not_found`" }
         "409": { $ref: "#/components/responses/Error", description: "`insufficient_points`" }
+    delete:
+      operationId: eraseCustomer
+      tags: [Team]
+      summary: Delete a guest's data at this café
+      description: Owner only. Bookings stay without a name; see `eraseGuest`.
+      security: [{ staffSession: [cafe.manage] }]
+      parameters:
+        - { name: customer, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`guest_not_found`" }
+        "409": { $ref: "#/components/responses/Error", description: "`guest_busy`: a booking to come, or a refund not sent yet" }
+  /api/settlement:
+    get:
+      operationId: getSettlement
+      tags: [Payments]
+      summary: The café's deposits held by the platform
+      description: Owner only. `dueRials` is ready to be paid on and can be below zero; `upcomingRials` belongs to bookings that are not over.
+      security: [{ staffSession: [cafe.manage] }]
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: savePayoutAccount
+      tags: [Payments]
+      summary: Set the account deposits are paid to
+      security: [{ staffSession: [cafe.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [iban, holder]
+              properties:
+                iban: { type: string, description: "Sheba: IR and 24 digits." }
+                holder: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_iban`, `invalid_holder`" }
+        "403": { $ref: "#/components/responses/Error" }
   /api/reports:
     get:
       operationId: getReports
@@ -1316,6 +1358,100 @@ paths:
       summary: Sign out of the console
       responses:
         "200": { $ref: "#/components/responses/Object" }
+  /api/saas/settlements:
+    get:
+      operationId: getSettlements
+      tags: [Platform]
+      summary: Deposits owed to each café, refunds to send and the last payouts
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/saas/cafes/{id}/payouts:
+    post:
+      operationId: recordPayout
+      tags: [Platform]
+      summary: Record a transfer made to a café
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountRials, reference]
+              properties:
+                amountRials: { type: integer, minimum: 1 }
+                reference: { type: string, description: "The bank's reference; recorded once." }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_amount`, `invalid_reference`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`cafe_not_found`" }
+        "409": { $ref: "#/components/responses/Error", description: "`above_balance`, `duplicate_reference`" }
+  /api/saas/payouts/{id}:
+    delete:
+      operationId: voidPayout
+      tags: [Platform]
+      summary: Take back a payout recorded by mistake
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`payout_not_found`" }
+  /api/saas/refunds/{id}/sent:
+    post:
+      operationId: markRefundSent
+      tags: [Platform]
+      summary: Mark a refund as returned to the guest
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`refund_not_found`" }
+  /api/saas/guests/find:
+    post:
+      operationId: findGuest
+      tags: [Platform]
+      summary: What every café keeps under a mobile
+      description: "`blocked` says why the data cannot be deleted yet. A POST so the number stays out of logs."
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      requestBody: &guestBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mobile]
+              properties:
+                mobile: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_mobile`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`guest_not_found`" }
+  /api/saas/guests/erase:
+    post:
+      operationId: eraseGuest
+      tags: [Platform]
+      summary: Delete a guest's data at every café
+      description: |
+        Clears the name, mobile, notes, messages and comments and removes club memberships.
+        Bookings, ratings and payment amounts stay without a person. Cannot be undone.
+      security: [{ platformOwner: [] }, { platformSession: [] }]
+      requestBody: *guestBody
+      responses:
+        "200": { $ref: "#/components/responses/Object" }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_mobile`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error", description: "`guest_not_found`" }
+        "409": { $ref: "#/components/responses/Error", description: "`guest_busy`" }
   /api/saas/backups:
     get:
       operationId: listBackups

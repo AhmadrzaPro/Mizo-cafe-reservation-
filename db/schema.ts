@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const cafes = sqliteTable("cafes", {
@@ -5,6 +6,9 @@ export const cafes = sqliteTable("cafes", {
   slug: text("slug").notNull(),
   name: text("name").notNull(),
   linkSlug: text("link_slug"),
+  // Where the platform pays the café its deposits.
+  payoutIban: text("payout_iban").notNull().default(""),
+  payoutHolder: text("payout_holder").notNull().default(""),
   createdAt: text("created_at").notNull(),
 }, (table) => [uniqueIndex("idx_cafes_slug").on(table.slug), uniqueIndex("idx_cafes_link_slug").on(table.linkSlug)]);
 
@@ -209,6 +213,8 @@ export const paymentTransactions = sqliteTable("payment_transactions", {
   provider: text("provider").notNull().default("demo"),
   reference: text("reference").notNull(),
   createdAt: text("created_at").notNull(),
+  // A refund: when the platform sent the money back to the guest.
+  sentAt: text("sent_at"),
 }, (table) => [index("idx_payment_transactions_branch_created").on(table.branchId, table.createdAt), index("idx_payment_transactions_reservation").on(table.reservationId)]);
 
 export const smsMessages = sqliteTable("sms_messages", {
@@ -386,4 +392,19 @@ export const reviews = sqliteTable("reviews", {
   uniqueIndex("idx_reviews_reservation").on(table.reservationId),
   uniqueIndex("idx_reviews_token").on(table.token),
   index("idx_reviews_branch").on(table.branchId, table.answeredAt),
+]);
+
+// What the platform paid on to a café from the deposits its guests paid at the gateway.
+export const cafePayouts = sqliteTable("cafe_payouts", {
+  id: text("id").primaryKey(),
+  cafeId: text("cafe_id").notNull().references(() => cafes.id, { onDelete: "cascade" }),
+  amountRials: integer("amount_rials").notNull(),
+  reference: text("reference").notNull(),
+  iban: text("iban").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  createdBy: text("created_by").notNull(),
+  voidedAt: text("voided_at"),
+}, (table) => [
+  index("idx_cafe_payouts_cafe").on(table.cafeId, table.createdAt),
+  uniqueIndex("idx_cafe_payouts_reference").on(table.reference).where(sql`voided_at IS NULL`),
 ]);

@@ -228,7 +228,7 @@
 }
 .loyalty-customer {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   align-items: center;
   gap: 12px;
   background: #fff;
@@ -291,6 +291,11 @@
   font: inherit;
   font-size: 0.66rem;
   cursor: pointer;
+}
+.loyalty-customer .erase-customer {
+  border-color: transparent;
+  background: none;
+  color: #9a3324;
 }
 .loyalty-adjust-dialog h2 {
   font-size: 1.3rem;

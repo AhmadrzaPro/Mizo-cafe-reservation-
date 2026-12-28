@@ -275,7 +275,7 @@ export async function readPayments(db, session, url, mode) {
         : [session.cafe_id, session.branch_id],
     result = await db
       .prepare(
-        `SELECT p.id,p.reservation_id,p.type,p.amount_rials,p.status,p.provider,p.reference,p.created_at,r.tracking_code,r.customer_name,r.mobile,b.name AS branch_name FROM payment_transactions p JOIN reservations r ON r.id=p.reservation_id JOIN branches b ON b.id=p.branch_id WHERE b.cafe_id=?${scope} ORDER BY p.created_at DESC LIMIT 100`,
+        `SELECT p.id,p.reservation_id,p.type,p.amount_rials,p.status,p.provider,p.reference,p.created_at,p.sent_at,r.tracking_code,r.customer_name,r.mobile,b.name AS branch_name FROM payment_transactions p JOIN reservations r ON r.id=p.reservation_id JOIN branches b ON b.id=p.branch_id WHERE b.cafe_id=?${scope} ORDER BY p.created_at DESC LIMIT 100`,
       )
       .bind(...params)
       .all(),
@@ -294,6 +294,8 @@ export async function readPayments(db, session, url, mode) {
       provider: row.provider,
       reference: row.reference,
       createdAt: row.created_at,
+      // A recorded refund the platform has not sent to the guest yet.
+      awaitingTransfer: row.type === "refund" && !row.sent_at,
       trackingCode: row.tracking_code,
       customerName: row.customer_name,
       mobile: maskMobile(row.mobile),
@@ -317,8 +319,9 @@ export async function readPayments(db, session, url, mode) {
     transactions,
   });
 }
-// Real money (gateway) is returned from the gateway's own panel; this records it (provider
-// "manual") and releases the reservation. A demo payment's refund is simulated, and only in demo
+// Real money (gateway) is in the platform's account: this records the refund (provider "manual"),
+// releases the reservation and leaves the transfer to the platform owner, whose console lists it
+// until it is sent (settlements.js). A demo payment's refund is simulated, and only in demo
 // mode. Each payment is refunded at most once (the refund's reference names it). When the
 // reservation holds another payment that is still unrefunded, as after a duplicate payment, the
 // refund is recorded without cancelling the reservation.
@@ -351,7 +354,7 @@ export async function refundPayment(db, session, transactionId, { demo = false }
     insertRefund = (condition) =>
       db
         .prepare(
-          `INSERT INTO payment_transactions (id,reservation_id,branch_id,type,amount_rials,status,provider,reference,created_at) SELECT ?,id,branch_id,'refund',?,'success',?,?,? FROM reservations WHERE id=? AND NOT EXISTS (SELECT 1 FROM payment_transactions WHERE type='refund' AND reference=?) AND ${condition}`,
+          `INSERT INTO payment_transactions (id,reservation_id,branch_id,type,amount_rials,status,provider,reference,created_at,sent_at) SELECT ?,id,branch_id,'refund',?,'success',?,?,?,? FROM reservations WHERE id=? AND NOT EXISTS (SELECT 1 FROM payment_transactions WHERE type='refund' AND reference=?) AND ${condition}`,
         )
         .bind(
           randomId("payment"),
@@ -359,6 +362,7 @@ export async function refundPayment(db, session, transactionId, { demo = false }
           manual ? "manual" : "demo",
           reference,
           now,
+          manual ? null : now,
           row.reservation_id,
           reference,
         );
