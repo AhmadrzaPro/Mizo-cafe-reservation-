@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Mizo API
+  title: Cafiew API
   version: 1.0.0
   summary: Table reservations, operations and subscriptions for cafés.
   description: |

@@ -49,7 +49,7 @@ export async function serveStatic(request, env, url) {
   if (url.pathname === "/saas-admin") {
     // With SMS sign-in the page itself holds no data: it asks the owner to sign in first.
     if (!saasOwnerMobile(env) && !(await requireSaasAdmin(env, request)))
-      return new Response("کنسول مدیریت میزو تنظیم نشده است: SAAS_OWNER_MOBILE را تنظیم کنید.", {
+      return new Response("کنسول مدیریت کافیو تنظیم نشده است: SAAS_OWNER_MOBILE را تنظیم کنید.", {
         status: 403,
         headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
       });

@@ -50,11 +50,11 @@ export async function startSubscriptionPayment(env, session, body, origin, optio
       return reply({ error: "invalid_packs", message: "تعداد بسته را درست انتخاب کنید." }, 400);
     amount = packs * terms.smsPackPriceRials;
     smsCount = packs * terms.smsPackSize;
-    description = `بسته ${smsCount} پیامکی میزو`;
+    description = `بسته ${smsCount} پیامکی کافیو`;
   } else {
     if (!subscription.enabled)
       return reply(
-        { error: "subscription_disabled", message: "اشتراک این کافه توسط میزو رایگان شده است." },
+        { error: "subscription_disabled", message: "اشتراک این کافه توسط کافیو رایگان شده است." },
         409,
       );
     // A card-to-card transfer waiting for review would pay the same period twice.
@@ -65,7 +65,7 @@ export async function startSubscriptionPayment(env, session, body, origin, optio
       );
     amount = paymentAmount(subscription.offer, months);
     smsCount = 0;
-    description = `اشتراک ${months === 12 ? "سالانه" : "ماهانه"} میزو`;
+    description = `اشتراک ${months === 12 ? "سالانه" : "ماهانه"} کافیو`;
     if (!amount)
       return reply({ error: "nothing_to_pay", message: "شعبه فعالی برای پرداخت وجود ندارد." }, 409);
   }

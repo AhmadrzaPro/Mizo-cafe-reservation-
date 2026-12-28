@@ -74,9 +74,9 @@ export function subscriptionTerms(env = {}) {
 /** @typedef {ReturnType<typeof subscriptionTerms>} SubscriptionTerms */
 export const subscriptionOffer = {
   id: "standard",
-  name: "اشتراک کامل میزو",
+  name: "اشتراک کامل کافیو",
   features: [
-    "همه امکانات میزو",
+    "همه امکانات کافیو",
     "تخفیف برای شعبه‌های دوم به بعد",
     "سهمیه ماهانه پیامک رزرو برای هر شعبه",
   ],

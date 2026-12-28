@@ -43,8 +43,34 @@ body {
   place-items: center;
   width: 38px;
   height: 38px;
+  overflow: hidden;
   background: var(--copper);
   color: #1c1511;
+}
+/* Cafiew's mark: an eye (the view) with a coffee bean for its pupil and steam above it. It
+   takes its tile's text colour; the bean takes --mark-bean. */
+.logo-mark {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.logo-mark .eye {
+  fill: currentColor;
+}
+.logo-mark .bean {
+  fill: var(--mark-bean, #f6f2eb);
+}
+.logo-mark .crease,
+.logo-mark .steam {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.logo-mark .crease {
+  stroke-width: 2.4;
+}
+.logo-mark .steam {
+  stroke-width: 3.1;
 }
 .topbar nav {
   display: flex;
@@ -864,7 +890,7 @@ dialog[open] {
     transition-duration: 0.01ms !important;
   }
 }
-/* One page, two roles: a café's booking page (?cafe=…) or Mizo's introduction for cafés. */
+/* One page, two roles: a café's booking page (?cafe=…) or Cafiew's introduction for cafés. */
 /* Until the page knows which, it shows only the neutral parts. */
 body[data-mode="cafe"] .platform-only,
 body:not([data-mode]) .platform-only {

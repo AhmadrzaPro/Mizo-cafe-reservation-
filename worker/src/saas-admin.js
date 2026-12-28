@@ -215,7 +215,7 @@ export async function addSmsCredit(db, cafeId, body, terms = subscriptionTerms()
       .bind(
         randomId("subevent"),
         cafeId,
-        `${amount > 0 ? "افزودن" : "کسر"} ${Math.abs(amount)} پیامک توسط میزو`,
+        `${amount > 0 ? "افزودن" : "کسر"} ${Math.abs(amount)} پیامک توسط کافیو`,
         now,
       ),
   ]);

@@ -18,7 +18,7 @@ export function fillSetupForm(editing = false) {
   const branch = activeBranchProfile();
   byId("setupTitle").textContent = editing
     ? "اطلاعات کافه را ویرایش کن"
-    : "کافه‌ات را به میزو معرفی کن";
+    : "کافه‌ات را به کافیو معرفی کن";
   byId("setupStep").textContent = editing ? "تنظیمات پایه" : "مرحله ۱ از ۳";
   byId("setupCafeName").value = editing ? store.cafeProfile.cafe.name : "";
   byId("setupCity").value = editing ? branch.city : "";

@@ -1043,7 +1043,7 @@ function wantIntro() {
 /** Covers the floor until the film can start, so the dollhouse does not flash first. */
 function beginIntro() {
   intro = "waiting";
-  byId("floorIntroName").textContent = store.cafeProfile?.cafe?.name || "میزو";
+  byId("floorIntroName").textContent = store.cafeProfile?.cafe?.name || "کافیو";
   byId("floorIntro").hidden = false;
   app().classList.add("intro");
   if (!asking) armIntro();
@@ -1569,7 +1569,7 @@ export function wireFloor() {
     if (hit("[data-copy]") && lastBooking) {
       const { item, data, time, date, party: guests } = lastBooking,
         day = dayOf(date),
-        text = `رزرو میزو\n${store.cafeProfile.cafe.name} — ${titleOf(item)} (${ZONES[zoneOf(layout, item)]})\n${day.label} ${day.sub}، ساعت ${timeLabel(time)}\n${faDigits(guests)} نفر — کد پیگیری: ${data.trackingCode}`;
+        text = `رزرو کافیو\n${store.cafeProfile.cafe.name} — ${titleOf(item)} (${ZONES[zoneOf(layout, item)]})\n${day.label} ${day.sub}، ساعت ${timeLabel(time)}\n${faDigits(guests)} نفر — کد پیگیری: ${data.trackingCode}`;
       try {
         await navigator.clipboard.writeText(text);
         toast("کپی شد ✓");

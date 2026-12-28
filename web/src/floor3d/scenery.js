@@ -353,7 +353,7 @@ export function createScenery(scene, M, S, { rich }) {
   let dust = null;
   /** @type {{ sprite: THREE.Sprite, x: number, y: number, z: number, phase: number }[]} */
   let steam = [];
-  let brand = "میزو";
+  let brand = "کافیو";
   /** @type {(() => void) | null} */
   let redrawSign = null;
   let ambience = 0;
@@ -1038,7 +1038,7 @@ export function createScenery(scene, M, S, { rich }) {
     },
     /** The café's name on the neon sign. */
     setBrand(/** @type {string} */ name) {
-      brand = (name || "میزو").trim().slice(0, 28) || "میزو";
+      brand = (name || "کافیو").trim().slice(0, 28) || "کافیو";
       redrawSign?.();
     },
     /** Moves the dust and steam; only while the camera is inside or outside, not in the dollhouse. */

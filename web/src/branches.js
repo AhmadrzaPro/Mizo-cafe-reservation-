@@ -40,6 +40,8 @@ const RESERVED_CAFE_LINKS = [
   "new",
   "www",
   "mizo",
+  "cafiew",
+  "kafiyu",
 ];
 /**
  * The same rules the server applies (worker/src/links.js), checked first so the owner hears at

@@ -30,7 +30,7 @@ export async function requestSaasOtp(env, body) {
     );
   if (!mobile) return reply({ error: "invalid_mobile", message: "شماره موبایل معتبر نیست." }, 400);
   if (mobile !== owner)
-    return reply({ error: "not_saas_owner", message: "این شماره مدیر پلتفرم میزو نیست." }, 403);
+    return reply({ error: "not_saas_owner", message: "این شماره مدیر پلتفرم کافیو نیست." }, 403);
   if (!isDemo(env) && (!env.KAVENEGAR_API_KEY || !env.KAVENEGAR_TEMPLATE))
     return reply(
       { error: "sms_not_configured", message: "سرویس ورود پیامکی هنوز تنظیم نشده است." },
@@ -83,7 +83,7 @@ export async function verifySaasOtp(env, body) {
     nowMs = Date.now(),
     now = isoInstant(nowMs);
   if (!owner || mobile !== owner)
-    return reply({ error: "not_saas_owner", message: "این شماره مدیر پلتفرم میزو نیست." }, 403);
+    return reply({ error: "not_saas_owner", message: "این شماره مدیر پلتفرم کافیو نیست." }, 403);
   const challenge = await env.DB.prepare(
     "SELECT * FROM otp_challenges WHERE id=? AND cafe_id IS NULL AND mobile=?",
   )

@@ -50,7 +50,7 @@ test("the café's page is its 3D floor, with only the café's own details", asyn
   await expect(page.locator("#floorScene")).toHaveAttribute("data-scenery", "");
 });
 
-test("without a café the page introduces Mizo, and no floor is loaded", async ({ page }) => {
+test("without a café the page introduces Cafiew, and no floor is loaded", async ({ page }) => {
   const engine = [];
   page.on("request", (r) => r.url().includes("/floor3d.js") && engine.push(r.url()));
   await page.goto("/");

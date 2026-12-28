@@ -118,7 +118,7 @@ export function drawLocation(g, w, h, loc) {
   g.fillText("موقعیت کافه", right, 150);
   g.fillStyle = "#2b1a10";
   g.font = `800 76px ${FONT}`;
-  g.fillText(loc?.name || "میزو", right, 250, W - mx - mw - 130);
+  g.fillText(loc?.name || "کافیو", right, 250, W - mx - mw - 130);
   if (loc) {
     const x = px(loc.lng),
       y = py(loc.lat);

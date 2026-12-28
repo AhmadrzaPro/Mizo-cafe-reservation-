@@ -174,7 +174,7 @@ test("on a host without sign-in headers, the platform owner signs in to the cons
 
   await saas.locator("#saasMobile").fill("09121112233");
   await saas.locator("#saasSignInButton").click();
-  await expect(saas.locator("#saasSignInError")).toHaveText("این شماره مدیر پلتفرم میزو نیست.");
+  await expect(saas.locator("#saasSignInError")).toHaveText("این شماره مدیر پلتفرم کافیو نیست.");
 
   await saas.locator("#saasMobile").fill("۰۹۳۵۰۰۰۰۰۰۰");
   await saas.locator("#saasSignInButton").click();

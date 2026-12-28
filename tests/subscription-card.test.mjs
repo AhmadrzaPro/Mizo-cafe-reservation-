@@ -10,7 +10,7 @@ const card = "6219861930664833",
 async function subscribedCafe(env = {}) {
   const f = await fixture({
     SUBSCRIPTION_CARD_NUMBER: "۶۲۱۹ ۸۶۱۹ ۳۰۶۶ ۴۸۳۳",
-    SUBSCRIPTION_CARD_HOLDER: "میزو",
+    SUBSCRIPTION_CARD_HOLDER: "کافیو",
     SAAS_ADMIN_AUTH: "oai-header",
     // These tests are about paying; the founding discount has its own tests.
     SUBSCRIPTION_FOUNDING_CAFES: "0",
@@ -30,7 +30,7 @@ async function subscribedCafe(env = {}) {
 test("the owner sees the platform card and the monthly fee", async () => {
   const f = await subscribedCafe();
   const data = (await f.call("/api/subscription", { cookie: f.owner })).data;
-  assert.deepEqual(data.payment.card, { cardNumber: card, cardHolder: "میزو" });
+  assert.deepEqual(data.payment.card, { cardNumber: card, cardHolder: "کافیو" });
   assert.equal(data.payment.pending, null);
   assert.equal(data.payment.demo, true);
   assert.equal(data.monthlyPriceRials, 70000000);
