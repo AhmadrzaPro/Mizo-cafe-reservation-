@@ -30,7 +30,7 @@ export function renderSubscription() {
           (event) =>
             html`<article>
               <b
-                >${{ sms_credit: "پیامک اضافه از میزو", activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_online: "پرداخت آنلاین اشتراک", sms_pack: "خرید بسته پیامک", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
+                >${{ sms_credit: "پیامک اضافه از کافیو", activated: "شروع دوره آزمایشی", plan_changed: "به‌روزرسانی اشتراک", disabled: "غیرفعال‌سازی", payment_demo: "پرداخت آزمایشی", payment_submitted: "ثبت کارت به کارت", payment_card: "تأیید پرداخت کارت به کارت", payment_online: "پرداخت آنلاین اشتراک", sms_pack: "خرید بسته پیامک", payment_rejected: "رد پرداخت کارت به کارت", expired: "پایان دوره؛ نیازمند پرداخت", updated: "به‌روزرسانی", saas_admin_update: "ویرایش مدیر SaaS" }[event.type] || event.type}</b
               ><span
                 >${formatPersianDate(event.createdAt)}${event.amountRials ? ` · ${formatToman(event.amountRials)}` : ""}</span
               >
@@ -67,7 +67,7 @@ function renderPrice(data) {
         founding.active &&
         founding.discountRials > 0 &&
         html`<div class="discount">
-          <dt>تخفیف کافه‌های اول میزو (${faDigits(founding.discountPercent)}٪)</dt>
+          <dt>تخفیف کافه‌های اول کافیو (${faDigits(founding.discountPercent)}٪)</dt>
           <dd>− ${formatToman(founding.discountRials)}</dd>
         </div>`
       }
@@ -94,7 +94,7 @@ function renderPrice(data) {
 export function smsUsageText(sms) {
   const credit = sms.credit ? ` · ${faCount(sms.credit)} پیامک اضافه` : "";
   return sms.used >= sms.quota && !sms.credit
-    ? `سهمیه پیامک ۳۰ روز اخیر تمام شده (${faCount(sms.used)} از ${faCount(sms.quota)})؛ پیامک‌های تأیید و یادآوری تا آزاد شدن سهمیه ارسال نمی‌شوند. برای پیامک اضافه بسته پیامک بخرید یا با پشتیبانی میزو تماس بگیرید.`
+    ? `سهمیه پیامک ۳۰ روز اخیر تمام شده (${faCount(sms.used)} از ${faCount(sms.quota)})؛ پیامک‌های تأیید و یادآوری تا آزاد شدن سهمیه ارسال نمی‌شوند. برای پیامک اضافه بسته پیامک بخرید یا با پشتیبانی کافیو تماس بگیرید.`
     : `پیامک‌های ۳۰ روز اخیر: ${faCount(sms.used)} از ${faCount(sms.quota)}${credit}`;
 }
 /** "6219861930664833" → "6219 8619 3066 4833" */
@@ -181,7 +181,7 @@ function renderSmsPack() {
       button,
     );
 }
-// Paying the platform: online through the gateway, or card to card with the Mizo card; or the
+// Paying the platform: online through the gateway, or card to card with the Cafiew card; or the
 // status of a card transfer waiting for review.
 function renderSubscriptionPayment() {
   const data = store.subscriptionData,
@@ -197,7 +197,7 @@ function renderSubscriptionPayment() {
       html`<b class="payment-review"
         >پرداخت ${payment.pending.months === 12 ? "سالانه" : "ماهانه"}
         ${formatToman(payment.pending.amountRials)} با شماره پیگیری
-        <span dir="ltr">${payment.pending.reference}</span> ثبت شد و پس از تأیید میزو، اشتراک تمدید
+        <span dir="ltr">${payment.pending.reference}</span> ثبت شد و پس از تأیید کافیو، اشتراک تمدید
         می‌شود.</b
       >`,
     );
@@ -266,7 +266,7 @@ function renderSubscriptionPayment() {
               <summary>یا پرداخت کارت به کارت</summary>
               <p>
                 مبلغ دوره‌ای را که انتخاب کرده‌اید به این کارت واریز کنید و شماره پیگیری را ثبت
-                کنید. پس از تأیید میزو، اشتراک تمدید می‌شود.
+                کنید. پس از تأیید کافیو، اشتراک تمدید می‌شود.
               </p>
               ${cardTransfer}
             </details>`
@@ -368,7 +368,7 @@ export function renderSubscriptionNotice() {
   if (!show) return;
   notice.dataset.paused = String(Boolean(data.bookingPaused));
   required("p", notice).textContent = data.payment?.pending
-    ? "دوره اشتراک تمام شده و پرداخت شما در انتظار تأیید میزو است."
+    ? "دوره اشتراک تمام شده و پرداخت شما در انتظار تأیید کافیو است."
     : data.bookingPaused
       ? "دوره اشتراک تمام شده و رزرو آنلاین مشتریان بسته شده است. پس از پرداخت و تأیید، دوباره باز می‌شود. پنل و رزرو تلفنی کار می‌کنند."
       : `دوره اشتراک تمام شده است. اگر تا ${data.graceEndsAt ? persianDate(data.graceEndsAt) : "چند روز آینده"} پرداخت نشود، رزرو آنلاین مشتریان بسته می‌شود.`;

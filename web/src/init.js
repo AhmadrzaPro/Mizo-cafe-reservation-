@@ -8,7 +8,7 @@ import { applyCafeProfile, fetchSettings, loadCafeProfile } from "./profile.js";
 export async function initializeApp() {
   const profile = await loadCafeProfile();
   if (!profile.configured || !profile.branches?.length) {
-    // No café to book: the page introduces Mizo to cafés instead.
+    // No café to book: the page introduces Cafiew to cafés instead.
     document.body.dataset.mode = "platform";
     byId("floorApp").hidden = true;
     // The sales page's "start free" links (/?new=1) open the new café's setup at once.

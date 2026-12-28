@@ -9,18 +9,22 @@ test("the price list follows the defaults and is public", async () => {
   const r = await f.call("/api/pricing");
   assert.equal(r.status, 200);
   assert.match(r.headers.get("cache-control"), /max-age=60/);
-  assert.equal(r.data.unitPriceRials, 50000000);
-  assert.equal(r.data.extraBranchPriceRials, 40000000);
-  assert.equal(r.data.annualPriceRials, 500000000);
+  assert.equal(r.data.unitPriceRials, 70000000);
+  assert.equal(r.data.extraBranchPriceRials, 56000000);
+  assert.equal(r.data.annualPriceRials, 700000000);
   assert.equal(r.data.trialDays, 14);
   assert.equal(r.data.smsPerBranch, 300);
   assert.equal(r.data.smsPack, null);
-  assert.deepEqual(r.data.founding, {
+  // The founding price is off unless the platform opens places for it.
+  assert.equal(r.data.founding, null);
+  const open = (await (await fixture({ SUBSCRIPTION_FOUNDING_CAFES: "50" })).call("/api/pricing"))
+    .data.founding;
+  assert.deepEqual(open, {
     discountPercent: 30,
     months: 12,
     cafes: 50,
     placesLeft: 50,
-    priceRials: 35000000,
+    priceRials: 49000000,
   });
   assert.equal(r.data.showcase, null);
   assert.equal(r.data.supportPhone, null);

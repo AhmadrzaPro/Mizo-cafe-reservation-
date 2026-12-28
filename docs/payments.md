@@ -51,9 +51,9 @@ Set either or both. Owners who could pay either way see online payment first and
 
 Each setting is in [configuration.md](configuration.md); the defaults are:
 
-- **First branch:** 5,000,000 toman a month (`SUBSCRIPTION_BRANCH_PRICE_RIALS`, in rials).
-- **Each further active branch:** 4,000,000 toman, 20% off (`SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS`).
-- **Founding price:** 30% off the whole fee for the first 50 cafés to pay, for 12 months from their first approved payment. Until then a café sees the founding price while places remain; a transfer waiting for review at that price holds a place, and a rejected one frees it. A café that has paid at the full price no longer qualifies.
+- **First branch:** 7,000,000 toman a month (`SUBSCRIPTION_BRANCH_PRICE_RIALS`, in rials).
+- **Each further active branch:** 5,600,000 toman, 20% off (`SUBSCRIPTION_EXTRA_BRANCH_PRICE_RIALS`).
+- **Founding price:** off by default. With `SUBSCRIPTION_FOUNDING_CAFES` set (for example 50), 30% off the whole fee for that many of the first cafés to pay, for 12 months from their first approved payment. Turning it off again closes it to new cafés; those that have it keep it until it ends. Until then a café sees the founding price while places remain; a transfer waiting for review at that price holds a place, and a rejected one frees it. A café that has paid at the full price no longer qualifies.
 - **A year at once:** 12 months for the price of 10. Approving it adds 365 days.
 - **Booking messages:** 300 confirmations and reminders per active branch in 30 days. Past the quota they are not sent (logged `skipped`, `monthly_quota`) unless the café has credit. Sign-in codes are not counted.
 - **SMS packs:** the owner buys extra messages online, `SMS_PACK_SIZE` (default 500) at `SMS_PACK_PRICE_RIALS` each, 1 to 10 packs at a time. They are added as credit at once and do not expire. Packs are offered only once their price is set and online payment works. The platform owner can also add credit by hand in the SaaS console.

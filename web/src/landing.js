@@ -1,4 +1,4 @@
-// Mizo's sales page for cafés (the page without a café): the prices, founding places, trial
+// Cafiew's sales page for cafés (the page without a café): the prices, founding places, trial
 // length and SMS allowance come from the server, so the page follows the platform's settings.
 import { byId } from "./dom.js";
 import { faCount, faDigits, formatToman } from "./format.js";

@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#15110f">
   <meta name="robots" content="noindex,nofollow">
-  <title>کنسول مدیریت میزو</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2315110f'/%3E%3Cpath d='M18 42V22h7l7 10 7-10h7v20' fill='none' stroke='%23e7ad78' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>کنسول مدیریت کافیو</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23d99a61'/%3E%3Cpath d='M5 34C15 17 49 17 59 34C49 51 15 51 5 34Z' fill='%23191410'/%3E%3Cg transform='rotate(-28 32 34)'%3E%3Cellipse cx='32' cy='34' rx='7.9' ry='10.7' fill='%23f6f2eb'/%3E%3Cpath d='M31.1 24C35.7 29 28.3 38.8 32.9 44' fill='none' stroke='%23191410' stroke-width='2.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/saas-admin.css">
 </head>
 <body>
   <header class="console-header">
-    <div class="console-brand"><span>م</span><div><b>میزو</b><small>کنسول مالک پلتفرم</small></div></div>
+    <div class="console-brand"><span><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><path class="eye" d="M6.5 37C15.5 21 48.5 21 57.5 37C48.5 53 15.5 53 6.5 37Z"/><g transform="rotate(-28 32 37)"><ellipse class="bean" cx="32" cy="37" rx="7.1" ry="9.7"/><path class="crease" d="M31.1 28C35.3 32.5 28.7 41.4 32.9 46"/></g><path class="steam" d="M23.5 19.5c-2.4-2.8 2.4-4.4 0-7.4M32 17.5c-2.4-2.8 2.4-4.4 0-7.4M40.5 19.5c-2.4-2.8 2.4-4.4 0-7.4"/></svg></span><div><b>کافیو</b><small>کنسول مالک پلتفرم</small></div></div>
     <div class="console-actions" id="saasActions" hidden><button id="refreshSaas" type="button">↻ تازه‌سازی</button><button id="saasLogout" type="button">خروج</button></div>
   </header>
   <main>
     <section class="saas-signin" id="saasSignIn" hidden>
       <span>کنسول مالک پلتفرم</span>
-      <h1>ورود به کنسول میزو</h1>
+      <h1>ورود به کنسول کافیو</h1>
       <p id="saasSignInHint">شماره موبایل مدیر پلتفرم را وارد کنید تا کد ورود برایتان پیامک شود.</p>
       <form id="saasSignInForm">
         <label>شماره موبایل<input id="saasMobile" inputmode="tel" autocomplete="tel" maxlength="14" placeholder="۰۹۱۲۱۲۳۴۵۶۷" required></label>
@@ -29,7 +29,7 @@
       <p class="form-error" id="saasSignInError" role="alert"></p>
     </section>
     <div id="saasConsole" hidden>
-    <section class="console-title"><span>مدیریت SaaS</span><h1>کافه‌ها و اشتراک‌ها</h1><p>این فضای داخلی فقط برای مدیریت مشتریان، وضعیت اشتراک و درآمد میزو است.</p></section>
+    <section class="console-title"><span>مدیریت SaaS</span><h1>کافه‌ها و اشتراک‌ها</h1><p>این فضای داخلی فقط برای مدیریت مشتریان، وضعیت اشتراک و درآمد کافیو است.</p></section>
     <section class="saas-kpis" aria-label="نمای کلی کسب‌وکار">
       <article><span>کل کافه‌ها</span><strong id="saasCafeCount">—</strong></article>
       <article><span>اشتراک روشن</span><strong id="saasEnabledCount">—</strong></article>
@@ -39,7 +39,7 @@
     </section>
     <section class="saas-payments" id="saasPayments" hidden><div class="section-head"><div><span>پرداخت اشتراک</span><h2>کارت به کارت در انتظار تأیید</h2></div><small>پیش از تأیید، واریز را در حساب بانکی پیدا کنید.</small></div><div id="saasPaymentList" class="saas-payment-list"></div></section>
     <section class="saas-payments saas-online" id="saasOnline" hidden><div class="section-head"><div><span>پرداخت آنلاین</span><h2>پرداخت‌های آنلاین اخیر</h2></div><small>بدون نیاز به تأیید، همان لحظه اعمال شده‌اند.</small></div><div id="saasOnlineList" class="saas-online-list"></div></section>
-    <section class="customers"><div class="section-head"><div><span>مشتریان میزو</span><h2>مدیریت حساب کافه‌ها</h2></div><small id="saasUnitPrice"></small></div><p class="saas-terms" id="saasTerms"></p><div id="saasCafeList" class="saas-cafe-list"><div class="loading">در حال دریافت اطلاعات…</div></div></section>
+    <section class="customers"><div class="section-head"><div><span>مشتریان کافیو</span><h2>مدیریت حساب کافه‌ها</h2></div><small id="saasUnitPrice"></small></div><p class="saas-terms" id="saasTerms"></p><div id="saasCafeList" class="saas-cafe-list"><div class="loading">در حال دریافت اطلاعات…</div></div></section>
     <p id="saasError" class="form-error" role="alert"></p>
     </div>
   </main>

@@ -45,7 +45,7 @@ npm run test:e2e
 `npm run test:e2e` builds, then drives the Worker in Chromium with Playwright at desktop and phone size. `e2e/server.mjs` serves the build on Node with an in-memory database, demo sign-in codes and a fake ZarinPal; it is never deployed. The tests cover:
 
 - **Customers:** booking and tracking; the mobile never appears in a URL.
-- **Page modes:** a café's booking page and the Mizo introduction.
+- **Page modes:** a café's booking page and the Cafiew sales page.
 - **Staff:** signing in with a code through the dialog, every admin panel and its controls, slow loads that must not overwrite edits, and signing out everywhere.
 - **Payments:** a ZarinPal deposit through to the return page.
 - **Subscriptions:** a card-to-card payment approved in the SaaS console, booking paused after the grace period, and the console showing café names as text and saving a café's subscription.

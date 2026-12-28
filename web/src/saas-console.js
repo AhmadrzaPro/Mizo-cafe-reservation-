@@ -395,6 +395,6 @@ required("#refreshSaas").addEventListener("click", refresh);
   else {
     showSignIn();
     required("#saasSignInForm").hidden = true;
-    required("#saasSignInHint").textContent = "این حساب به کنسول مدیریت میزو دسترسی ندارد.";
+    required("#saasSignInHint").textContent = "این حساب به کنسول مدیریت کافیو دسترسی ندارد.";
   }
 })();

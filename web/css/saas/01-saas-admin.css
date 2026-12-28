@@ -41,12 +41,36 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 13px;
-  background: #d1955e;
-  color: #171210;
+  overflow: hidden;
+  background: #d99a61;
+  color: #191410;
   display: grid;
   place-items: center;
-  font-size: 1.25rem;
-  font-weight: 800;
+}
+/* Cafiew's mark: an eye (the view) with a coffee bean for its pupil and steam above it. It
+   takes its tile's text colour; the bean takes --mark-bean. */
+.logo-mark {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.logo-mark .eye {
+  fill: currentColor;
+}
+.logo-mark .bean {
+  fill: var(--mark-bean, #f6f2eb);
+}
+.logo-mark .crease,
+.logo-mark .steam {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.logo-mark .crease {
+  stroke-width: 2.4;
+}
+.logo-mark .steam {
+  stroke-width: 3.1;
 }
 .console-brand b,
 .console-brand small {

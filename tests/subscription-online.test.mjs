@@ -59,14 +59,14 @@ test("a month paid online is verified on return and extends the subscription at 
     started.data.redirectUrl,
     /^https:\/\/sandbox\.zarinpal\.com\/pg\/StartPay\/S0+\d+$/,
   );
-  assert.equal(calls[0].body.amount, 50000000);
+  assert.equal(calls[0].body.amount, 70000000);
   assert.match(calls[0].body.callback_url, /\/api\/subscription\/zarinpal\/callback$/);
 
   const back = await f.callback(started.data.redirectUrl);
   assert.equal(back.status, 303);
   assert.equal(back.headers.get("location"), `/?cafe=${f.cafe.slug}&subscription=success`);
   assert.equal(calls[1].kind, "verify");
-  assert.equal(calls[1].body.amount, 50000000);
+  assert.equal(calls[1].body.amount, 70000000);
 
   const data = await f.read();
   assert.equal(data.status, "active");
@@ -95,7 +95,7 @@ test("a year paid online costs ten months and adds 365 days", async (t) => {
   const calls = fakeZarinpal(t),
     f = await owner();
   const started = await f.pay({ kind: "subscription", months: 12 });
-  assert.equal(calls[0].body.amount, 500000000);
+  assert.equal(calls[0].body.amount, 700000000);
   await f.callback(started.data.redirectUrl);
   const days = (Date.parse((await f.read()).currentPeriodEndsAt) - Date.now()) / DAY;
   assert.ok(days > 364.9 && days <= 365, String(days));
@@ -205,7 +205,7 @@ test("an online payment at the founding price starts the café's founding period
   fakeZarinpal(t);
   const f = await owner({ SUBSCRIPTION_FOUNDING_CAFES: "50" });
   const before = await f.read();
-  assert.equal(before.monthlyPriceRials, 35000000);
+  assert.equal(before.monthlyPriceRials, 49000000);
   // An SMS pack is not a subscription payment: the café keeps its founding price.
   const pack = await f.pay({ kind: "sms" });
   await f.callback(pack.data.redirectUrl);
@@ -214,5 +214,5 @@ test("an online payment at the founding price starts the café's founding period
   await f.callback(started.data.redirectUrl);
   const after = await f.read();
   assert.ok(after.founding.until);
-  assert.equal(after.monthlyPriceRials, 35000000);
+  assert.equal(after.monthlyPriceRials, 49000000);
 });

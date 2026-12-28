@@ -5,14 +5,16 @@ import { isDemo } from "./util/env.js";
 import { randomId } from "./util/ids.js";
 import { normalizeDigits } from "./util/mobile.js";
 // The platform's default subscription terms; each can be changed with an environment variable
-// (see subscriptionTerms). Prices are in rials: 50,000,000 rials = 5,000,000 toman.
+// (see subscriptionTerms). Prices are in rials: 70,000,000 rials = 7,000,000 toman.
 export const SUBSCRIPTION_DEFAULTS = Object.freeze({
   // The first active branch, per month.
-  unitPriceRials: 50000000,
+  unitPriceRials: 70000000,
   // The share of the first branch's price charged for each further branch (80% = 20% off).
   extraBranchPercent: 80,
-  // The first cafés to pay get a discount for a time, locked in at their first approved payment.
-  foundingCafes: 50,
+  // The first cafés to pay can get a discount for a time, locked in at their first approved
+  // payment. Off by default (no places); SUBSCRIPTION_FOUNDING_CAFES opens it. Cafés that already
+  // have the founding price keep it until it ends.
+  foundingCafes: 0,
   foundingDiscountPercent: 30,
   foundingMonths: 12,
   // A year paid at once costs this many months.
@@ -72,9 +74,9 @@ export function subscriptionTerms(env = {}) {
 /** @typedef {ReturnType<typeof subscriptionTerms>} SubscriptionTerms */
 export const subscriptionOffer = {
   id: "standard",
-  name: "اشتراک کامل میزو",
+  name: "اشتراک کامل کافیو",
   features: [
-    "همه امکانات میزو",
+    "همه امکانات کافیو",
     "تخفیف برای شعبه‌های دوم به بعد",
     "سهمیه ماهانه پیامک رزرو برای هر شعبه",
   ],

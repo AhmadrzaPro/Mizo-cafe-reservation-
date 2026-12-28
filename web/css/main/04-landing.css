@@ -1,4 +1,4 @@
-/* Mizo's sales page for cafés: the sections below the hero, shown only without a café. */
+/* Cafiew's sales page for cafés: the sections below the hero, shown only without a café. */
 .top-cta {
   display: inline-flex;
   align-items: center;
@@ -455,4 +455,12 @@ body[data-mode="platform"] .hero-copy h1 {
   .landing-footer nav {
     margin-right: 0;
   }
+}
+
+.landing-footer .brand small {
+  color: #a8998c;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }

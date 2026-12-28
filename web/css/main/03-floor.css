@@ -94,12 +94,14 @@ body[data-mode="cafe"] > main {
   width: 32px;
   height: 32px;
   border-radius: 10px;
+  overflow: hidden;
   background: var(--f-brand);
   display: grid;
   place-items: center;
   color: #fff;
   font-style: normal;
-  font-size: 15px;
+  /* White eye, with the bean in the tile's colour. */
+  --mark-bean: var(--f-brand);
 }
 .floor-cafe {
   font-size: 12px;

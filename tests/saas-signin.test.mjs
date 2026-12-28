@@ -155,7 +155,7 @@ test("the subscription price and trial come from the environment", async () => {
     }),
     other = await g.setupCafe(),
     data = (await g.call("/api/subscription", { cookie: await g.login(other) })).data;
-  assert.equal(data.unitPriceRials, 50000000);
+  assert.equal(data.unitPriceRials, 70000000);
   const trial = (Date.parse(data.trialEndsAt) - Date.now()) / 86400000;
   assert.ok(trial > 13.9 && trial <= 14);
 });

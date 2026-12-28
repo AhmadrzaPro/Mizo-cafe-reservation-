@@ -1,4 +1,8 @@
-# Mizo — Café Table Reservation
+# Cafiew (کافیو) — Café Table Reservation
+
+<img src="brand/cafiew-lockup.png" alt="Cafiew · کافیو" width="320">
+
+Cafiew, in Persian کافیو, joins café and view: customers see the café before they book a table in it. The product was called Mizo before; internal names such as the `mizo` database, the `mizo_session` cookie and the repository keep that name. The logo and its files are in [`brand/`](brand/).
 
 A Persian, right-to-left table reservation platform for cafés, built as a Cloudflare Worker with D1 persistence. Each café gets a 3D booking page where customers pick a real table on the café's floor, a 3D floor editor, a live operations dashboard and a staff panel; the platform owner runs a console for subscriptions.
 
