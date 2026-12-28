@@ -108,6 +108,7 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 ### Fixed
 
 - The «بازگشت» and close buttons of the panel's dialogs did nothing; only Esc closed them. They work again and return to the dialog before.
+- The day shown at the top of the dashboard was white on white.
 - On a slow connection, moving on to the next field of the booking form before the table's hold was answered sent a second hold, which the customer's own first one refused: the form disappeared as if the table were taken. Holds now go one at a time, and a booking waits for the one on its way.
 - A café closing at or after midnight (for example 16:00 to 01:00) showed no bookable times at all; it now takes bookings until it closes, and the schedule marks such days «بسته‌شدن بعد از نیمه‌شب». The schedule lists the week from Saturday.
 - After midnight the staff dashboard shows a table taken by last night's late booking as occupied.
