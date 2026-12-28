@@ -2,6 +2,7 @@ import { IN_SERVICE, bookingTimeError, inServiceBinds, lockTimes } from "./avail
 import { paymentMode } from "./gateway.js";
 import { reply } from "./http.js";
 import { queueReservationMessages } from "./notifications.js";
+import { NO_SHOW_LIMIT, noShowCounts } from "./no-shows.js";
 import { consumeHoldStatement } from "./holds.js";
 import { preorderLines, preorderLinesOf, preorderSummary } from "./menu.js";
 import { limitValue } from "./rate-limit.js";
@@ -18,6 +19,10 @@ export function depositFor(settings, time, partySize) {
       minutes(time) >= minutes(settings.depositPeakEnd))
   )
     return 0;
+  return depositAmountOf(settings, partySize);
+}
+/** The branch's deposit for a party, whenever one is asked. */
+function depositAmountOf(settings, partySize) {
   return settings.depositMode === "per_person"
     ? settings.depositAmountRials * partySize
     : settings.depositAmountRials;
@@ -120,11 +125,27 @@ export async function createReservation(env, branch, body, settings, operational
   // Drinks and food pre-ordered with the booking, priced from the menu as it is now.
   const preorder = await preorderLines(db, branch, body.items, settings);
   if ("error" in preorder) return preorder.error;
+  // A guest who keeps missing bookings pays the branch's deposit at any hour, even where nobody
+  // else does. Staff who book for them decide themselves.
+  const usualDeposit = operational ? 0 : depositFor(settings, time, partySize),
+    missed =
+      !operational && !usualDeposit && settings.noShowDeposit
+        ? (await noShowCounts(db, branch.cafe_id, [mobile])).get(mobile) || 0
+        : 0,
+    forNoShows = missed >= NO_SHOW_LIMIT;
+  if (forNoShows && paymentMode(env) === "none")
+    return reply(
+      {
+        error: "payment_not_configured",
+        message: "رزرو آنلاین با این شماره فعلاً ممکن نیست؛ لطفاً با کافه تماس بگیرید.",
+      },
+      503,
+    );
   const now = new Date().toISOString(),
     reservationId = randomId("reservation"),
     customerId = mobile ? `customer:${branch.cafe_id}:${mobile}` : null,
     code = trackingCode(),
-    depositAmount = operational ? 0 : depositFor(settings, time, partySize),
+    depositAmount = forNoShows ? depositAmountOf(settings, partySize) : usualDeposit,
     paymentStatus = depositAmount > 0 ? "pending" : "not_required",
     paymentDueAt =
       depositAmount > 0
@@ -287,6 +308,8 @@ export async function createReservation(env, branch, body, settings, operational
       payment: {
         required: depositAmount > 0,
         amountRials: depositAmount,
+        // Why this guest is asked where others may not be.
+        reason: forNoShows ? "no_show" : null,
         status: paymentStatus,
         dueAt: paymentDueAt,
         refundPolicy: settings.refundPolicy,
@@ -301,7 +324,7 @@ export async function lookupReservation(db, code, mobile) {
   if (!normalized) return null;
   const row = await db
     .prepare(
-      "SELECT r.id,r.branch_id,r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.duration_minutes,r.status,r.notes,r.deposit_amount_rials,r.payment_status,r.payment_due_at,r.paid_at,b.name AS branch_name,s.refund_policy,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r JOIN branches b ON b.id=r.branch_id LEFT JOIN branch_settings s ON s.branch_id=b.id LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.tracking_code=? AND r.mobile=? GROUP BY r.id LIMIT 1",
+      "SELECT r.id,r.branch_id,r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.duration_minutes,r.status,r.notes,r.deposit_amount_rials,r.payment_status,r.payment_due_at,r.paid_at,b.name AS branch_name,s.refund_policy,(SELECT v.token FROM reviews v WHERE v.reservation_id=r.id AND v.rating IS NULL) AS review_token,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r JOIN branches b ON b.id=r.branch_id LEFT JOIN branch_settings s ON s.branch_id=b.id LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.tracking_code=? AND r.mobile=? GROUP BY r.id LIMIT 1",
     )
     .bind(code, normalized)
     .first();
@@ -322,6 +345,8 @@ export function publicReservation(row) {
     tables: row.table_names ? row.table_names.split("، ") : [],
     notes: row.notes,
     preorder: preorderSummary(row.preorder_items || []),
+    // The survey's link name while the visit is not rated yet (/r/<token>).
+    reviewToken: row.review_token || null,
     payment: {
       required: Number(row.deposit_amount_rials) > 0,
       amountRials: Number(row.deposit_amount_rials || 0),

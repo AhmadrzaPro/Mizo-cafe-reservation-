@@ -8,6 +8,7 @@ export interface Env {
   KAVENEGAR_TEMPLATE?: string;
   KAVENEGAR_CONFIRMATION_TEMPLATE?: string;
   KAVENEGAR_REMINDER_TEMPLATE?: string;
+  KAVENEGAR_REVIEW_TEMPLATE?: string;
   CLIENT_IP_HEADER?: string;
   /** "oai-header" only on a host that sets oai-authenticated-user-* itself. */
   SAAS_ADMIN_AUTH?: string;

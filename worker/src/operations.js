@@ -1,3 +1,4 @@
+import { noShowCounts } from "./no-shows.js";
 import { hasPermission, permissionsFor } from "./auth/session.js";
 import {
   IN_SERVICE,
@@ -10,6 +11,7 @@ import {
 import { reply } from "./http.js";
 import { awardLoyaltyVisit } from "./loyalty.js";
 import { preorderLinesOf, preorderSummary } from "./menu.js";
+import { inviteReview } from "./reviews.js";
 import { dayRules, openSpan } from "./settings.js";
 import { minutes, tehranInstant, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
@@ -66,7 +68,14 @@ export async function readOperations(db, branch, date, session, viewTime, settin
       ...operationalReservation(row),
       preorder: preorderSummary(lines.get(String(row.id)) || []),
     })),
-    reservations = overlapping.filter((r) => r.date === date),
+    dayReservations = overlapping.filter((r) => r.date === date),
+    missed = await noShowCounts(
+      db,
+      branch.cafe_id,
+      dayReservations.map((r) => String(r.mobile || "")),
+    ),
+    // Bookings this guest missed since their last visit, for staff to call and make sure.
+    reservations = dayReservations.map((r) => ({ ...r, noShows: missed.get(r.mobile) || 0 })),
     now = tehranNow(),
     selectedTime = validTime(viewTime) ? viewTime : date === now.date ? now.time : "12:00",
     viewKey = `${date}T${selectedTime}`,
@@ -428,6 +437,12 @@ export async function updateOperationalReservation(db, branch, code, body, setti
       await awardLoyaltyVisit(db, branch, row, now);
     } catch (error) {
       console.error("loyalty_award_failed", error);
+    }
+  if (status === "completed" && settings.reviewsEnabled)
+    try {
+      await inviteReview(db, branch, { ...row, customer_name: name, mobile });
+    } catch (error) {
+      console.error("review_invite_failed", error);
     }
   return reply({ trackingCode: code, status });
 }

@@ -7,6 +7,7 @@ import { byId, html, setHtml } from "../dom.js";
 import { faDigits, formatTehranTime, formatToman, latinDigits } from "../format.js";
 import { hasManagerPermission } from "../manager.js";
 import { ORDER_LIMITS, boardMenu, fetchMenu, orderList } from "../menu.js";
+import { fetchReviews } from "../reviews.js";
 import { tehranClientNow } from "../operations.js";
 import { followGatewayRedirect, payButtonLabel, payingLabel } from "../payment-flow.js";
 import { state, store } from "../state.js";
@@ -143,6 +144,19 @@ export async function loadFloor() {
   order.clear();
   store.menu = null;
   fetchMenu().then(applyMenu);
+  fetchReviews();
+}
+
+/**
+ * A picture of the café's front for its poster; null without 3D.
+ * @param {number} w @param {number} h @returns {HTMLCanvasElement | null}
+ */
+export function cafePhoto(w, h) {
+  try {
+    return scene?.photo(w, h) || null;
+  } catch {
+    return null;
+  }
 }
 
 /** The menu changed or arrived: the board in the hall, and the open booking form's pre-order. */
@@ -597,7 +611,8 @@ function donePanel() {
       ${orderList(data.preorder)}
       ${
         pay
-          ? html`<p class="pay-note">
+          ? html`${data.payment.reason === "no_show" ? html`<p class="pay-note">چون رزروهای قبلی این شماره بدون مراجعه مانده‌اند، این رزرو با پرداخت بیعانه قطعی می‌شود.</p>` : ""}
+              <p class="pay-note">
                 بیعانه: ${formatToman(data.payment.amountRials)} · مهلت پرداخت:
                 ${data.payment.dueAt ? faDigits(formatTehranTime(data.payment.dueAt)) : "—"}
               </p>

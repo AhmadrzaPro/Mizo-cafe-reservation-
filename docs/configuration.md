@@ -13,6 +13,7 @@ Every setting is an environment variable. `.env.example` lists them all; copy it
 | `KAVENEGAR_TEMPLATE` | — | Kavenegar template for sign-in codes. |
 | `KAVENEGAR_CONFIRMATION_TEMPLATE` | — | Template for booking confirmations. |
 | `KAVENEGAR_REMINDER_TEMPLATE` | — | Template for booking reminders. |
+| `KAVENEGAR_REVIEW_TEMPLATE` | — | Template for the survey after a visit. Its text holds the site's own address before the first token, e.g. `نظر شما درباره‌ی %token3: https://example.com/r/%token`. Without it, cafés can still ask for ratings, but guests find the form only through tracking. |
 | `PAYMENT_GATEWAY` | — | `zarinpal` to take deposits online. See [payments.md](payments.md). |
 | `ZARINPAL_MERCHANT_ID` | — | The merchant ID from the ZarinPal panel (secret). |
 | `ZARINPAL_SANDBOX` | off | `true` uses `sandbox.zarinpal.com`. |

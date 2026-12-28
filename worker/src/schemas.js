@@ -63,6 +63,8 @@ export const schemas = {
   }),
   holdRelease: z.looseObject({ token: text(80) }),
   visitor: z.looseObject({ name: text(200), gender: text(10), token: text(80) }),
+  review: z.looseObject({ rating: z.optional(z.number()), comment: text(2000) }),
+  reviewUpdate: z.looseObject({ published: z.optional(z.boolean()) }),
   trackingAction: z.looseObject({ mobile }),
   cardTransfer: z.looseObject({
     reference: z.optional(z.union([z.string().check(z.maxLength(60)), z.number()])),

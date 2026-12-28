@@ -17,6 +17,7 @@ const RESERVED = new Set([
   "mizo",
   "cafiew",
   "kafiyu",
+  "r",
 ]);
 const LINK = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 

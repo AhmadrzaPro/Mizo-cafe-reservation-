@@ -22,3 +22,10 @@ export function secureCode() {
   crypto.getRandomValues(bytes);
   return String(100000 + (bytes[0] % 900000));
 }
+/** An unguessable name for a link: about 79 random bits, without letters easily confused. */
+export function randomToken(length = 16) {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789",
+    bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+}

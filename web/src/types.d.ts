@@ -162,6 +162,8 @@ export interface OpsReservation {
   source: string;
   createdAt: string;
   preorder?: Preorder | null;
+  /** Bookings the guest missed since their last visit. */
+  noShows?: number;
 }
 
 /** What was pre-ordered with a booking, at the prices it was ordered at. */
@@ -196,6 +198,50 @@ export interface Menu {
   categories: { id: MenuCategory; label: string }[];
   preorderEnabled: boolean;
   items: MenuItem[];
+}
+
+/** The survey after a visit, as its guest sees it. */
+export interface Survey {
+  cafeName: string;
+  branchName: string;
+  customerName: string;
+  date: string;
+  time: string;
+  answered: boolean;
+  rating: number | null;
+  comment: string;
+  bookingUrl: string;
+}
+
+/** What the booking page shows of a branch's ratings. */
+export interface PublicReviews {
+  count: number;
+  average: number | null;
+  reviews: { name: string; rating: number; comment: string; date: string }[];
+}
+
+/** The panel's report of a branch's ratings. */
+export interface ReviewsReport {
+  enabled: boolean;
+  smsReady: boolean;
+  stats: {
+    asked: number;
+    answered: number;
+    average: number | null;
+    distribution: { rating: number; count: number }[];
+  };
+  reviews: {
+    id: string;
+    rating: number;
+    comment: string;
+    published: boolean;
+    answeredAt: string;
+    customerName: string;
+    mobile: string;
+    trackingCode: string;
+    date: string;
+    time: string;
+  }[];
 }
 
 export interface OpsTable {

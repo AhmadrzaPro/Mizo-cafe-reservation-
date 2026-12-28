@@ -98,6 +98,8 @@ export const branchSettings = sqliteTable("branch_settings", {
   paymentDeadlineMinutes: integer("payment_deadline_minutes").notNull().default(15),
   refundPolicy: text("refund_policy").notNull().default("تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود."),
   preorderEnabled: integer("preorder_enabled", { mode: "boolean" }).notNull().default(true),
+  reviewsEnabled: integer("reviews_enabled", { mode: "boolean" }).notNull().default(false),
+  noShowDeposit: integer("no_show_deposit", { mode: "boolean" }).notNull().default(false),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -367,3 +369,21 @@ export const reservationItems = sqliteTable("reservation_items", {
   quantity: integer("quantity").notNull(),
   createdAt: text("created_at").notNull(),
 }, (table) => [index("idx_reservation_items_reservation").on(table.reservationId)]);
+
+// The survey after a visit: made when a booking is completed, filled in by the guest from its
+// link. Unanswered while `rating` is null.
+export const reviews = sqliteTable("reviews", {
+  id: text("id").primaryKey(),
+  branchId: text("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  reservationId: text("reservation_id").notNull().references(() => reservations.id, { onDelete: "cascade" }),
+  token: text("token").notNull(),
+  rating: integer("rating"),
+  comment: text("comment").notNull().default(""),
+  published: integer("published", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+  answeredAt: text("answered_at"),
+}, (table) => [
+  uniqueIndex("idx_reviews_reservation").on(table.reservationId),
+  uniqueIndex("idx_reviews_token").on(table.token),
+  index("idx_reviews_branch").on(table.branchId, table.answeredAt),
+]);

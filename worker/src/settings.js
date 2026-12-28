@@ -21,6 +21,8 @@ export const defaultSettings = {
   paymentDeadlineMinutes: 15,
   refundPolicy: "تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود.",
   preorderEnabled: true,
+  reviewsEnabled: false,
+  noShowDeposit: false,
 };
 export function normalizeSettings(input) {
   return {
@@ -60,6 +62,8 @@ export function normalizeSettings(input) {
       .trim()
       .slice(0, 240),
     preorderEnabled: input?.preorderEnabled !== false,
+    reviewsEnabled: input?.reviewsEnabled === true,
+    noShowDeposit: input?.noShowDeposit === true,
   };
 }
 export async function readSettings(db, cafeSlug, branchSlug) {
@@ -90,6 +94,8 @@ export async function readSettings(db, cafeSlug, branchSlug) {
         depositPeakEnd: row.deposit_peak_end,
         refundPolicy: row.refund_policy,
         preorderEnabled: row.preorder_enabled === undefined ? true : Boolean(row.preorder_enabled),
+        reviewsEnabled: Boolean(row.reviews_enabled),
+        noShowDeposit: Boolean(row.no_show_deposit),
       }
     : defaultSettings;
 }
@@ -119,7 +125,7 @@ export async function writeSettings(db, cafeSlug, branchSlug, body) {
       ),
     db
       .prepare(
-        "INSERT INTO branch_settings (branch_id,reservations_enabled,auto_confirm,reservation_duration,max_party_size,customer_notice,buffer_minutes,slot_interval,sms_confirmation_enabled,sms_reminder_enabled,sms_reminder_minutes,deposit_enabled,deposit_mode,deposit_amount_rials,deposit_peak_only,deposit_peak_start,deposit_peak_end,payment_deadline_minutes,refund_policy,preorder_enabled,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(branch_id) DO UPDATE SET reservations_enabled=excluded.reservations_enabled,auto_confirm=excluded.auto_confirm,reservation_duration=excluded.reservation_duration,max_party_size=excluded.max_party_size,customer_notice=excluded.customer_notice,buffer_minutes=excluded.buffer_minutes,slot_interval=excluded.slot_interval,sms_confirmation_enabled=excluded.sms_confirmation_enabled,sms_reminder_enabled=excluded.sms_reminder_enabled,sms_reminder_minutes=excluded.sms_reminder_minutes,deposit_enabled=excluded.deposit_enabled,deposit_mode=excluded.deposit_mode,deposit_amount_rials=excluded.deposit_amount_rials,deposit_peak_only=excluded.deposit_peak_only,deposit_peak_start=excluded.deposit_peak_start,deposit_peak_end=excluded.deposit_peak_end,payment_deadline_minutes=excluded.payment_deadline_minutes,refund_policy=excluded.refund_policy,preorder_enabled=excluded.preorder_enabled,updated_at=excluded.updated_at",
+        "INSERT INTO branch_settings (branch_id,reservations_enabled,auto_confirm,reservation_duration,max_party_size,customer_notice,buffer_minutes,slot_interval,sms_confirmation_enabled,sms_reminder_enabled,sms_reminder_minutes,deposit_enabled,deposit_mode,deposit_amount_rials,deposit_peak_only,deposit_peak_start,deposit_peak_end,payment_deadline_minutes,refund_policy,preorder_enabled,reviews_enabled,no_show_deposit,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(branch_id) DO UPDATE SET reservations_enabled=excluded.reservations_enabled,auto_confirm=excluded.auto_confirm,reservation_duration=excluded.reservation_duration,max_party_size=excluded.max_party_size,customer_notice=excluded.customer_notice,buffer_minutes=excluded.buffer_minutes,slot_interval=excluded.slot_interval,sms_confirmation_enabled=excluded.sms_confirmation_enabled,sms_reminder_enabled=excluded.sms_reminder_enabled,sms_reminder_minutes=excluded.sms_reminder_minutes,deposit_enabled=excluded.deposit_enabled,deposit_mode=excluded.deposit_mode,deposit_amount_rials=excluded.deposit_amount_rials,deposit_peak_only=excluded.deposit_peak_only,deposit_peak_start=excluded.deposit_peak_start,deposit_peak_end=excluded.deposit_peak_end,payment_deadline_minutes=excluded.payment_deadline_minutes,refund_policy=excluded.refund_policy,preorder_enabled=excluded.preorder_enabled,reviews_enabled=excluded.reviews_enabled,no_show_deposit=excluded.no_show_deposit,updated_at=excluded.updated_at",
       )
       .bind(
         branchId,
@@ -142,8 +148,20 @@ export async function writeSettings(db, cafeSlug, branchSlug, body) {
         s.paymentDeadlineMinutes,
         s.refundPolicy,
         s.preorderEnabled ? 1 : 0,
+        s.reviewsEnabled ? 1 : 0,
+        s.noShowDeposit ? 1 : 0,
         now,
       ),
+    // Switched off, the surveys still waiting to be sent are not sent, now or if it comes back on.
+    ...(s.reviewsEnabled
+      ? []
+      : [
+          db
+            .prepare(
+              "UPDATE sms_messages SET status='cancelled' WHERE branch_id=? AND kind='review' AND status='queued'",
+            )
+            .bind(branchId),
+        ]),
   ]);
   return s;
 }

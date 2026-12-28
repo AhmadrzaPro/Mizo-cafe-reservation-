@@ -2069,6 +2069,43 @@ export function createFloor(container, hooks) {
       controls.autoRotateSpeed = 1.2;
       return controls.autoRotate;
     },
+    /**
+     * The café's front at dusk, its sign lit, as a picture of this many pixels; the page is left
+     * in the dollhouse. @param {number} w @param {number} h
+     */
+    photo(w, h) {
+      if (view === "intro") api.skipIntro();
+      if (view !== "iso") landIso();
+      leaveIso();
+      setAmbience(1);
+      scenery.setDoor(0);
+      showScenery({ outdoor: true, sink: 0, overhead: true });
+      const { w: width, d, terrace } = layout.room,
+        front = d / 2 + 0.2,
+        aspect = w / h,
+        fov = 34,
+        // Far enough back for the whole front, with a little of the street on both sides.
+        far = (width + 2.5) / (2 * Math.tan((fov * Math.PI) / 360) * aspect) + terrace * 0.5,
+        // In a tall picture, more of the sky than of the road.
+        look = new THREE.Vector3(0, aspect < 1.2 ? 4.6 : 3.1, front);
+      applyShot(shotAt(look, new THREE.Vector3(far * 0.22, 3.4, front + far), fov));
+      persp.aspect = aspect;
+      persp.updateProjectionMatrix();
+      // Drawn into the page's own canvas at the picture's size, and copied out before the browser
+      // clears it.
+      const ratio = renderer.getPixelRatio(),
+        picture = document.createElement("canvas");
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, persp);
+      picture.width = w;
+      picture.height = h;
+      picture.getContext("2d")?.drawImage(renderer.domElement, 0, 0, w, h);
+      renderer.setPixelRatio(ratio);
+      landIso();
+      fitCam();
+      return picture;
+    },
     /** Where the camera looks, for placing new items. */
     centre: () => ({ x: controls.target.x, z: controls.target.z }),
     /** Turns one item in place after a rotation change. @param {SceneItem} it */

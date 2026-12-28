@@ -176,6 +176,7 @@ export function renderOperationalReservations() {
           <p>
             ${faDigits(r.partySize)} نفر · ${r.tables.join("، ") || "بدون میز"}
             <span class="source">${sourceLabel(r.source)}</span>
+            ${Number(r.noShows) > 0 && ["pending", "confirmed"].includes(r.status) && html`<span class="source missed">${faDigits(r.noShows)} بار نیامده</span>`}
             ${r.preorder && html`<span class="source">پیش‌سفارش ${formatToman(r.preorder.totalRials)}</span>`}
           </p>
         </div>

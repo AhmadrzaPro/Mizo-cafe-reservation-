@@ -2,6 +2,7 @@ import { fetchAvailability, money, trackingDialog } from "./booking.js";
 import { byId, html, setHtml } from "./dom.js";
 import { faDigits, formatPersianDate, latinDigits } from "./format.js";
 import { orderList } from "./menu.js";
+import { openSurvey } from "./reviews.js";
 import { followGatewayRedirect, payButtonLabel, payingLabel } from "./payment-flow.js";
 
 export function wireTracking() {
@@ -53,9 +54,16 @@ export function wireTracking() {
           <p>${data.tables.join("، ")} · ${faDigits(data.partySize)} نفر</p>
           <p>${formatPersianDate(data.date)} ساعت ${faDigits(data.time)}</p>
           ${orderList(data.preorder)}
+          ${data.status === "completed" && data.reviewToken && html`<button type="button" id="rateVisit" class="primary-btn">این مراجعه چطور بود؟ امتیاز بدهید</button>`}
           ${payment}${["pending", "confirmed"].includes(data.status) && html`<button type="button" id="cancelReservation" class="danger-action">لغو رزرو</button>`}`,
       );
       result.hidden = false;
+      /** @type {HTMLButtonElement | null} */ (
+        document.querySelector("#rateVisit")
+      )?.addEventListener("click", () => {
+        trackingDialog.close();
+        openSurvey(data.reviewToken);
+      });
       /** @type {HTMLButtonElement | null} */ (
         document.querySelector("#trackingPay")
       )?.addEventListener("click", async (event) => {
