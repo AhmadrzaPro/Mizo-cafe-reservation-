@@ -367,6 +367,58 @@ paths:
         "400": { $ref: "#/components/responses/Error", description: "`invalid_request`, `invalid_name`, `invalid_gender`" }
         "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
         "429": { $ref: "#/components/responses/Error", description: "`rate_limited`" }
+  /api/cafes/{cafe}/branches/{branch}/menu:
+    get:
+      operationId: getMenu
+      tags: [Booking]
+      summary: The branch's menu
+      description: The items customers can pre-order with a booking, in their sections, and whether the branch takes pre-orders.
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      responses:
+        "200": { description: The menu., content: { application/json: { schema: { $ref: "#/components/schemas/Menu" } } } }
+        "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
+    put:
+      operationId: updateMenu
+      tags: [Operations]
+      summary: Replace the branch's menu
+      description: |
+        The whole menu at once, up to 150 items. Items are stored by section in the order of
+        `categories`, and within a section in the order sent. An item keeps its id when it is
+        already one of this branch's; any other is a new item. Items left out are removed; lines
+        already pre-ordered keep their name and price. Answers the whole menu, unavailable items included.
+      security: [{ staffSession: [menu.write] }]
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, maxItems: 150, items: { $ref: "#/components/schemas/MenuItem" } }
+      responses:
+        "200": { description: The saved menu., content: { application/json: { schema: { $ref: "#/components/schemas/Menu" } } } }
+        "400": { $ref: "#/components/responses/Error", description: "`invalid_menu`, `menu_too_long`, `menu_name_required`, `invalid_category`, `invalid_price`" }
+        "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error", description: "`payload_too_large`" }
+  /api/cafes/{cafe}/branches/{branch}/menu/all:
+    get:
+      operationId: getWholeMenu
+      tags: [Operations]
+      summary: The whole menu, for staff who edit it
+      description: Like `GET …/menu`, with unavailable items too.
+      security: [{ staffSession: [menu.write] }]
+      parameters:
+        - $ref: "#/components/parameters/cafe"
+        - $ref: "#/components/parameters/branch"
+      responses:
+        "200": { description: The menu., content: { application/json: { schema: { $ref: "#/components/schemas/Menu" } } } }
+        "403": { $ref: "#/components/responses/Error" }
   /api/cafes/{cafe}/branches/{branch}/holds/{id}:
     delete:
       operationId: releaseHold
@@ -414,11 +466,11 @@ paths:
               schema: { $ref: "#/components/schemas/BookingResult" }
         "400":
           $ref: "#/components/responses/Error"
-          description: "`invalid_request`, `name_required`, `invalid_mobile`, `invalid_datetime`, `invalid_party_size`, `table_required`, `invalid_table`, `insufficient_capacity`"
+          description: "`invalid_request`, `name_required`, `invalid_mobile`, `invalid_datetime`, `invalid_party_size`, `table_required`, `invalid_table`, `insufficient_capacity`, `invalid_preorder`"
         "404": { $ref: "#/components/responses/Error", description: "`branch_not_found`" }
         "409":
           $ref: "#/components/responses/Error"
-          description: "`slot_taken` (booked, or held by someone else), `outside_hours`, `reservations_disabled`, `online_booking_paused` (subscription past its grace period)"
+          description: "`slot_taken` (booked, or held by someone else), `outside_hours`, `reservations_disabled`, `online_booking_paused` (subscription past its grace period), `preorder_disabled`, `menu_item_unavailable`"
         "429": { $ref: "#/components/responses/Error", description: "`rate_limited`, `active_reservation_limit`" }
         "503": { $ref: "#/components/responses/Error", description: "`payment_not_configured`" }
     get:
@@ -512,7 +564,7 @@ paths:
       operationId: getOperations
       tags: [Operations]
       summary: The live dashboard
-      description: "Reservations, waitlist, tables with their live status, the day's figures, and `alerts`: guests marked arrived and still seated after their time, each with the next booking on their tables."
+      description: "Reservations, waitlist, tables with their live status, the day's figures, `alerts`: guests marked arrived and still seated after their time, each with the next booking on their tables, and `preorders`: the day's pre-orders still to make or being served, by time, for every role (without who booked for staff who cannot read reservations). Each reservation carries its `preorder`."
       security: [{ staffSession: [dashboard.view] }]
       parameters:
         - $ref: "#/components/parameters/cafe"
@@ -1409,6 +1461,49 @@ components:
         internalNotes: { type: string, description: "Staff only." }
         source: { type: string, enum: [web, phone, walk_in], default: web }
         holdToken: { type: string, maxLength: 80, description: "The token of the customer's hold on this table (`POST …/holds`)." }
+        items:
+          type: array
+          maxItems: 40
+          description: "A pre-order from the branch's menu, paid at the café: up to 20 different available items, 1 to 20 of each. The same item twice is added up. Priced on the server."
+          items:
+            type: object
+            required: [id, quantity]
+            properties:
+              id: { type: string, maxLength: 80, description: "A menu item's id." }
+              quantity: { type: integer, minimum: 1, maximum: 20 }
+    Preorder:
+      oneOf:
+        - type: "null"
+        - type: object
+          description: What was pre-ordered, at the prices it was ordered at.
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  priceRials: { type: integer }
+                  quantity: { type: integer }
+            totalRials: { type: integer }
+    MenuItem:
+      type: object
+      required: [category, name, priceRials]
+      properties:
+        id: { type: string, description: "Kept when editing an item already on this branch's menu." }
+        category: { type: string, enum: [coffee, hot, cold, food, dessert] }
+        name: { type: string, description: "Trimmed to 60 characters." }
+        nameEn: { type: string, description: "Optional English name, shown on the 3D menu board." }
+        priceRials: { type: integer, minimum: 0, maximum: 100000000 }
+        available: { type: boolean, default: true, description: "Unavailable items stay on the menu for staff, hidden from customers." }
+    Menu:
+      type: object
+      properties:
+        categories:
+          type: array
+          items: { type: object, properties: { id: { type: string }, label: { type: string } } }
+        preorderEnabled: { type: boolean }
+        items: { type: array, items: { $ref: "#/components/schemas/MenuItem" } }
     Payment:
       type: object
       properties:
@@ -1432,6 +1527,7 @@ components:
         tables: { type: array, items: { type: string }, description: "Table names." }
         branchName: { type: string }
         notes: { type: string }
+        preorder: { $ref: "#/components/schemas/Preorder" }
         payment: { $ref: "#/components/schemas/Payment" }
     BookingResult:
       type: object
@@ -1449,6 +1545,7 @@ components:
             durationMinutes: { type: integer }
             tables: { type: array, items: { type: string } }
             source: { type: string }
+        preorder: { $ref: "#/components/schemas/Preorder" }
         notifications:
           type: object
           description: What happened to the confirmation and reminder SMS.
@@ -1523,6 +1620,7 @@ components:
         depositPeakEnd: { $ref: "#/components/schemas/LocalTime" }
         paymentDeadlineMinutes: { type: integer, enum: [10, 15, 30], default: 15 }
         refundPolicy: { type: string, maxLength: 240 }
+        preorderEnabled: { type: boolean, default: true, description: "Customers may pre-order from the menu with a booking." }
     Schedule:
       type: object
       properties:

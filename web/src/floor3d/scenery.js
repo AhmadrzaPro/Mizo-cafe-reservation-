@@ -215,11 +215,18 @@ function chalkIcon(g, kind, x, y) {
 }
 
 /**
- * The menu board: a chalkboard of coffees, hot drinks and cold drinks in three columns, drawn on
- * 2048 by 1084 units and scaled to the canvas.
- * @param {CanvasRenderingContext2D} g
+ * A board column: its title, chalk icon and rows of Persian name, English name and price.
+ * @typedef {{ title: string, icon: string, items: (string[])[] }} MenuColumn
  */
-function drawMenu(g, w, h) {
+
+/**
+ * The menu board: a chalkboard of coffees, hot drinks and cold drinks in three columns, drawn on
+ * 2048 by 1084 units and scaled to the canvas. With the café's own menu, each row has its price.
+ * @param {CanvasRenderingContext2D} g @param {MenuColumn[] | null} [own]
+ */
+function drawMenu(g, w, h, own = null) {
+  const columns = own || MENU,
+    priced = Boolean(own);
   const W = 2048,
     H = 1084;
   g.save();
@@ -247,7 +254,13 @@ function drawMenu(g, w, h) {
   g.fillText("منوی کافه", W / 2, 122);
   g.fillStyle = soft;
   g.font = `500 32px ${FONT}`;
-  g.fillText("قهوه‌ی تخصصی · نوشیدنی‌های گرم و سرد", W / 2, 172);
+  g.fillText(
+    priced
+      ? "قهوه‌ی تخصصی · نوشیدنی‌های گرم و سرد · قیمت‌ها به هزار تومان"
+      : "قهوه‌ی تخصصی · نوشیدنی‌های گرم و سرد",
+    W / 2,
+    172,
+  );
   g.strokeStyle = gold;
   g.lineWidth = 3;
   for (const side of [-1, 1]) {
@@ -260,7 +273,7 @@ function drawMenu(g, w, h) {
     colW = (W - pad * 2) / 3,
     top = 250,
     row = 62;
-  MENU.forEach((col, c) => {
+  columns.forEach((col, c) => {
     const right = W - pad - c * colW - 24,
       left = right - colW + 48,
       mid = (left + right) / 2;
@@ -287,23 +300,45 @@ function drawMenu(g, w, h) {
     g.lineTo(right, top + 30);
     g.stroke();
     g.setLineDash([]);
-    col.items.forEach(([fa, en], i) => {
+    if (!col.items.length) {
+      g.direction = "rtl";
+      g.textAlign = "center";
+      g.fillStyle = soft;
+      g.font = `500 32px ${FONT}`;
+      g.fillText("به‌زودی", mid, top + 110);
+    }
+    col.items.forEach(([fa, en, price], i) => {
       const y = top + 100 + i * row;
+      // At the left: the price, or the English name on the house list.
+      g.direction = priced ? "rtl" : "ltr";
+      g.textAlign = "left";
+      g.fillStyle = priced ? gold : soft;
+      g.font = priced ? `700 36px ${FONT}` : `400 26px ${FONT}`;
+      const label = (priced ? price : en) || "",
+        end = left + g.measureText(label).width;
+      g.fillText(label, left, y);
       g.direction = "rtl";
       g.textAlign = "right";
       g.fillStyle = chalk;
       g.font = `600 40px ${FONT}`;
-      g.fillText(fa, right, y);
-      const faW = g.measureText(fa).width;
-      g.direction = "ltr";
-      g.textAlign = "left";
-      g.fillStyle = soft;
-      g.font = `400 26px ${FONT}`;
-      g.fillText(en, left, y);
-      const enW = g.measureText(en).width;
-      // A dotted leader between the two names.
+      // A long name is squeezed rather than written over the price.
+      const room = right - end - 40;
+      let start = right - Math.min(g.measureText(fa).width, room);
+      g.fillText(fa, right, y, room);
+      if (priced && en) {
+        // The English name beside the Persian one, if there is room.
+        g.font = `400 24px ${FONT}`;
+        const enW = g.measureText(en).width;
+        if (start - 16 - enW > end + 60) {
+          g.direction = "ltr";
+          g.fillStyle = soft;
+          g.fillText(en, start - 16, y);
+          start -= 16 + enW;
+        }
+      }
+      // A dotted leader between the two.
       g.fillStyle = "rgba(243, 236, 224, 0.28)";
-      for (let x = left + enW + 18; x < right - faW - 14; x += 14) g.fillRect(x, y - 8, 4, 4);
+      for (let x = end + 18; x < start - 14; x += 14) g.fillRect(x, y - 8, 4, 4);
     });
   });
   g.restore();
@@ -684,6 +719,10 @@ export function createScenery(scene, M, S, { rich }) {
   let place = null;
   /** @type {(() => void) | null} */
   let redrawMap = null;
+  /** The café's own menu on the board, or null for the house list. @type {MenuColumn[] | null} */
+  let menuColumns = null;
+  /** @type {(() => void) | null} */
+  let redrawMenu = null;
   /** The terrace heaters' glow. @type {THREE.MeshStandardMaterial | null} */
   let heat = null;
   /** The upper storey's lit windows, brighter at dusk. @type {THREE.MeshStandardMaterial[]} */
@@ -860,7 +899,10 @@ export function createScenery(scene, M, S, { rich }) {
     lit.forEach((p, i) => bulbs.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
     root.add(bulbs);
     // The menu, a chalkboard on the left wall: sharp enough to read up close where there is a GPU.
-    const menu = rich ? canvasTexture(2048, 1084, drawMenu) : canvasTexture(1024, 542, drawMenu);
+    const paint = (/** @type {CanvasRenderingContext2D} */ g, cw, ch) =>
+        drawMenu(g, cw, ch, menuColumns),
+      menu = rich ? canvasTexture(2048, 1084, paint) : canvasTexture(1024, 542, paint);
+    redrawMenu = menu.redraw;
     whenFont(menu.redraw);
     const board = new THREE.Group();
     board.position.set(-w / 2 - 0.04, spot.y, spot.z);
@@ -1035,6 +1077,11 @@ export function createScenery(scene, M, S, { rich }) {
     setLocation(/** @type {import("./place.js").CafeLocation | null} */ loc) {
       place = loc;
       redrawMap?.();
+    },
+    /** The café's coffees and drinks with their prices on the menu board; null for the house list. */
+    setMenu(/** @type {MenuColumn[] | null} */ columns) {
+      menuColumns = columns;
+      redrawMenu?.();
     },
     /** The café's name on the neon sign. */
     setBrand(/** @type {string} */ name) {

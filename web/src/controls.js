@@ -35,6 +35,30 @@ export function readControls() {
   renderControls();
 }
 
+/**
+ * Saves the branch's settings with these changes, and applies them to the page.
+ * @param {Partial<typeof store.cafeSettings>} [changes]
+ */
+export async function saveSettings(changes = {}) {
+  const branch = activeBranchProfile(),
+    response = await fetch(settingsUrl(), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...store.cafeSettings,
+        ...changes,
+        cafeName: store.cafeProfile.cafe.name,
+        branchName: branch.name,
+        city: branch.city,
+        address: branch.address,
+      }),
+    });
+  if (!response.ok) throw new Error("save");
+  store.cafeSettings = await response.json();
+  renderControls();
+  applySettingsToCustomer();
+}
+
 export function wireControls() {
   byId("reservationsEnabled").onchange = readControls;
   byId("autoConfirm").onchange = readControls;
@@ -55,25 +79,10 @@ export function wireControls() {
   };
   byId("saveControls").onclick = async () => {
     readControls();
-    const status = byId("controlSaveStatus"),
-      branch = activeBranchProfile();
+    const status = byId("controlSaveStatus");
     status.textContent = "در حال ذخیره…";
     try {
-      const response = await fetch(settingsUrl(), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...store.cafeSettings,
-          cafeName: store.cafeProfile.cafe.name,
-          branchName: branch.name,
-          city: branch.city,
-          address: branch.address,
-        }),
-      });
-      if (!response.ok) throw new Error("save");
-      store.cafeSettings = await response.json();
-      renderControls();
-      applySettingsToCustomer();
+      await saveSettings();
       await fetchAvailability();
       status.textContent = "تغییرات با موفقیت اعمال شد";
     } catch {

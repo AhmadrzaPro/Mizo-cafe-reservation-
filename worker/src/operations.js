@@ -9,6 +9,7 @@ import {
 } from "./availability.js";
 import { reply } from "./http.js";
 import { awardLoyaltyVisit } from "./loyalty.js";
+import { preorderLinesOf, preorderSummary } from "./menu.js";
 import { dayRules, openSpan } from "./settings.js";
 import { minutes, tehranInstant, tehranNow, timeAt, validDate, validTime } from "./util/dates.js";
 import { randomId } from "./util/ids.js";
@@ -56,7 +57,15 @@ export async function readOperations(db, branch, date, session, viewTime, settin
   ]);
   // Last night's late bookings only show on the tables they still hold; the list, the counts and
   // the next booking are the day's own.
-  const overlapping = (reservationsResult.results || []).map(operationalReservation),
+  const rows = reservationsResult.results || [],
+    lines = await preorderLinesOf(
+      db,
+      rows.filter((r) => String(r.reserved_at).slice(0, 10) === date).map((r) => String(r.id)),
+    ),
+    overlapping = rows.map((row) => ({
+      ...operationalReservation(row),
+      preorder: preorderSummary(lines.get(String(row.id)) || []),
+    })),
     reservations = overlapping.filter((r) => r.date === date),
     now = tehranNow(),
     selectedTime = validTime(viewTime) ? viewTime : date === now.date ? now.time : "12:00",
@@ -198,6 +207,20 @@ export async function readOperations(db, branch, date, session, viewTime, settin
           next: a.next && { ...a.next, customerName: "" },
         })),
     reservations: canReadReservations ? reservations : [],
+    // What the bar has to make: every pre-order still to come or being served today, for the
+    // barista too, who sees the table and time but not who booked.
+    preorders: reservations
+      .filter((r) => r.preorder && ["pending", "confirmed", "arrived"].includes(r.status))
+      .sort((a, b) => a.time.localeCompare(b.time))
+      .map((r) => ({
+        time: r.time,
+        tables: r.tables,
+        partySize: r.partySize,
+        status: r.status,
+        customerName: canReadReservations ? r.customerName : "",
+        trackingCode: canReadReservations ? r.trackingCode : "",
+        ...r.preorder,
+      })),
     tables: visibleTables,
     waitlist: canReadWaitlist
       ? (waitlistResult.results || []).map((x) => ({

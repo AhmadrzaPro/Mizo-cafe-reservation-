@@ -198,3 +198,25 @@ test("a held table is refused to others until the hold runs out, then the late b
   expect(problems).toEqual([]);
   await context.close();
 });
+
+test("on a slow connection the customer's own hold never refuses them", async ({
+  page,
+  request,
+}) => {
+  const cafe = await createCafe(request);
+  let holds = 0;
+  await page.route("**/holds", async (route) => {
+    holds++;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  await openFloor(page, cafe);
+  await page.locator("#floorListToggle").click();
+  await page.locator("#floorList .list-table.free").first().click();
+  // Every field is filled and the booking sent before the first hold is answered.
+  await page.locator("#f-name").fill("نیما");
+  await page.locator("#f-phone").fill("09121110000");
+  await page.locator("#floorPanel [data-book]").click();
+  await expect(page.locator("#floorTrackingCode")).toHaveText(/^RMA-/);
+  expect(holds).toBe(1);
+});

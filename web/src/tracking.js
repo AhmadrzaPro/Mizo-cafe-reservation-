@@ -1,6 +1,7 @@
 import { fetchAvailability, money, trackingDialog } from "./booking.js";
 import { byId, html, setHtml } from "./dom.js";
 import { faDigits, formatPersianDate, latinDigits } from "./format.js";
+import { orderList } from "./menu.js";
 import { followGatewayRedirect, payButtonLabel, payingLabel } from "./payment-flow.js";
 
 export function wireTracking() {
@@ -51,6 +52,7 @@ export function wireTracking() {
         html`<b>${labels[data.status] || data.status}</b>
           <p>${data.tables.join("، ")} · ${faDigits(data.partySize)} نفر</p>
           <p>${formatPersianDate(data.date)} ساعت ${faDigits(data.time)}</p>
+          ${orderList(data.preorder)}
           ${payment}${["pending", "confirmed"].includes(data.status) && html`<button type="button" id="cancelReservation" class="danger-action">لغو رزرو</button>`}`,
       );
       result.hidden = false;

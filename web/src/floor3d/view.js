@@ -6,6 +6,7 @@ import { adminDialog } from "../dialogs.js";
 import { byId, html, setHtml } from "../dom.js";
 import { faDigits, formatTehranTime, formatToman, latinDigits } from "../format.js";
 import { hasManagerPermission } from "../manager.js";
+import { ORDER_LIMITS, boardMenu, fetchMenu, orderList } from "../menu.js";
 import { tehranClientNow } from "../operations.js";
 import { followGatewayRedirect, payButtonLabel, payingLabel } from "../payment-flow.js";
 import { state, store } from "../state.js";
@@ -58,6 +59,11 @@ let mode = "book",
   /** @type {string | null} */ panelMode = null,
   listOpen = false;
 const form = { name: "", phone: "", note: "" };
+/** The pre-order being put together: menu item id to quantity. @type {Map<string, number>} */
+const order = new Map();
+/** Whether the menu is unfolded in the booking form, and the section showing. */
+let orderOpen = false,
+  orderCategory = "";
 /** @type {{ item: Item, data: any, mobile: string, time: string, date: string, party: number } | null} */
 let lastBooking = null;
 /** The entrance film: "waiting" for the floor and engine, "playing", or "none". */
@@ -134,6 +140,102 @@ export async function loadFloor() {
   } catch {
     toast("دریافت نقشه‌ی کافه ممکن نشد.");
   }
+  order.clear();
+  store.menu = null;
+  fetchMenu().then(applyMenu);
+}
+
+/** The menu changed or arrived: the board in the hall, and the open booking form's pre-order. */
+export function applyMenu() {
+  scene?.setMenu(boardMenu());
+  // Items no longer on the menu leave the order.
+  const ids = new Set((store.menu?.items || []).map((i) => i.id));
+  for (const id of [...order.keys()]) if (!ids.has(id)) order.delete(id);
+  renderOrder();
+}
+
+/** The lines picked so far, in the menu's order. */
+const orderLines = () =>
+  (store.menu?.items || [])
+    .filter((i) => i.id && order.has(i.id))
+    .map((i) => ({ ...i, quantity: order.get(/** @type {string} */ (i.id)) || 0 }));
+
+/** Draws the pre-order part of the booking form, if the branch takes pre-orders. */
+function renderOrder() {
+  const box = document.getElementById("f-order"),
+    menu = store.menu;
+  if (!box) return;
+  box.hidden = !menu?.preorderEnabled || !menu.items.length;
+  if (box.hidden || !menu) return setHtml(box, "");
+  const sections = menu.categories.filter((c) => menu.items.some((i) => i.category === c.id)),
+    lines = orderLines(),
+    count = lines.reduce((n, l) => n + l.quantity, 0),
+    total = lines.reduce((n, l) => n + l.quantity * l.priceRials, 0);
+  if (!sections.some((c) => c.id === orderCategory)) orderCategory = sections[0].id;
+  setHtml(
+    box,
+    html`<button
+        type="button"
+        class="order-head"
+        data-order-toggle
+        aria-expanded="${String(orderOpen)}"
+      >
+        <span
+          ><b>پیش‌سفارش از منو</b
+          ><small
+            >${count ? `${faDigits(count)} عدد · ${formatToman(total)}` : "اختیاری؛ پرداخت در کافه"}</small
+          ></span
+        ><i aria-hidden="true">${orderOpen ? "−" : "+"}</i>
+      </button>
+      ${
+        orderOpen &&
+        html`<div class="order-tabs" role="group" aria-label="بخش‌های منو">
+            ${sections.map((c) => html`<button type="button" data-order-cat="${c.id}" aria-pressed="${String(c.id === orderCategory)}">${c.label}</button>`)}
+          </div>
+          <div class="order-items">
+            ${menu.items
+              .filter((i) => i.category === orderCategory)
+              .map((i) => {
+                const n = order.get(i.id || "") || 0;
+                return html`<div class="order-item${n ? " on" : ""}">
+                  <div><b>${i.name}</b><small>${formatToman(i.priceRials)}</small></div>
+                  <span class="order-step"
+                    >${
+                      n > 0 &&
+                      html`<button
+                          type="button"
+                          data-order-less="${i.id}"
+                          aria-label="کم کردن ${i.name}"
+                        >
+                          −</button
+                        ><output>${faDigits(n)}</output>`
+                    }<button type="button" data-order-add="${i.id}" aria-label="افزودن ${i.name}">
+                      +
+                    </button></span
+                  >
+                </div>`;
+              })}
+          </div>
+          ${count > 0 && html`<p class="order-total"><span>جمع پیش‌سفارش</span><b>${formatToman(total)}</b></p>`}`
+      }`,
+  );
+}
+
+/** One more or one fewer of an item. @param {string} id @param {1 | -1} by */
+function changeOrder(id, by) {
+  const n = (order.get(id) || 0) + by;
+  if (n > ORDER_LIMITS.quantity)
+    return toast(`از هر قلم حداکثر ${faDigits(ORDER_LIMITS.quantity)} عدد.`);
+  if (by > 0 && !order.has(id) && order.size >= ORDER_LIMITS.lines)
+    return toast(`حداکثر ${faDigits(ORDER_LIMITS.lines)} قلم مختلف.`);
+  if (n > 0) order.set(id, n);
+  else order.delete(id);
+  renderOrder();
+  // Redrawn: keep the keyboard on the same button, or on add once the last one is gone.
+  const again = document.querySelector(
+    `#f-order [data-order-${by > 0 || !order.has(id) ? "add" : "less"}="${CSS.escape(id)}"]`,
+  );
+  /** @type {HTMLElement | null} */ (again)?.focus({ preventScroll: true });
 }
 
 /** Fetches the day's free tables for the party, and redraws. */
@@ -429,6 +531,7 @@ function tablePanel(t) {
                     maxlength="240"
                   />
                 </div>
+                <div class="order" id="f-order" hidden></div>
                 <p class="hold-line" id="f-hold" hidden></p>
                 <p id="f-err" class="err" role="alert"></p>
                 <div class="acts">
@@ -457,6 +560,7 @@ function tablePanel(t) {
       }
       ${tooBig ? html`<p class="err">این میز برای ${faDigits(party())} نفر بزرگ است؛ میزهای مناسب‌تر سبز شده‌اند.</p>` : ""}`,
   );
+  renderOrder();
   if (state.hold?.tableId === fullId(t)) startCountdown(() => document.getElementById("f-hold"));
   openPanel();
 }
@@ -490,6 +594,7 @@ function donePanel() {
         <div><small>تعداد</small><b>${faDigits(guests)} نفر</b></div>
         <div class="code" id="floorTrackingCode">${data.trackingCode}</div>
       </div>
+      ${orderList(data.preorder)}
       ${
         pay
           ? html`<p class="pay-note">
@@ -525,9 +630,20 @@ function selectTable(t) {
   tablePanel(t);
 }
 
-/** Holds the chosen table once the customer starts filling in the form. */
-async function holdChosen() {
+/** Holds asked for so far, one after the other. */
+let holding = Promise.resolve();
+/**
+ * Holds the chosen table once the customer starts filling in the form. On a slow connection the
+ * next field is focused before the first hold is answered: a second hold sent then would be
+ * refused by the customer's own first one.
+ */
+function holdChosen() {
+  holding = holding.then(holdNow);
+  return holding;
+}
+async function holdNow() {
   if (!selected || state.hold?.tableId === fullId(selected)) return;
+  if (!document.getElementById("floorBookForm")) return;
   const t = selected,
     held = await holdTable(fullId(t));
   if (selected !== t) return;
@@ -551,6 +667,9 @@ async function submitBooking() {
   button.disabled = true;
   button.textContent = "در حال ثبت رزرو…";
   err.textContent = "";
+  // The booking needs the token of a hold still on its way.
+  await holding;
+  if (selected !== t || !button.isConnected) return;
   try {
     const response = await fetch(reservationsUrl(), {
         method: "POST",
@@ -564,9 +683,16 @@ async function submitBooking() {
           partySize: party(),
           tableIds: [fullId(t)],
           holdToken: state.hold?.tableId === fullId(t) ? state.hold.token : undefined,
+          items: orderLines().map(({ id, quantity }) => ({ id, quantity })),
         }),
       }),
       data = await response.json();
+    if (["menu_item_unavailable", "preorder_disabled"].includes(data.error)) {
+      // The menu changed while they were choosing: show it as it is now, and let them confirm.
+      await fetchMenu();
+      applyMenu();
+      throw new Error("منوی کافه تغییر کرده است؛ پیش‌سفارش را ببینید و دوباره رزرو را بزنید.");
+    }
     if (response.status === 409) {
       // Someone took the table or the time first; the backend refused. Show the truth.
       panelNote = `${data.message || "این میز همین الان رزرو شد."} میز یا ساعت دیگری را انتخاب کنید.`;
@@ -578,6 +704,8 @@ async function submitBooking() {
     forgetHold();
     lastBooking = { item: t, data, mobile, time: state.time, date: state.date, party: party() };
     form.name = form.phone = form.note = "";
+    order.clear();
+    orderOpen = false;
     donePanel();
     toast("رزرو ثبت شد ✓");
     refreshFloor();
@@ -1141,6 +1269,7 @@ async function startScene() {
     scene.setLayout(layout);
     scene.setBrand(store.cafeProfile?.cafe?.name || "");
     if (guest) scene.setGuest(sceneGuest(guest));
+    scene.setMenu(boardMenu());
     showLocation();
     app().dataset.view = scene.view();
     byId("floorScene").dataset.ready = "true";
@@ -1565,6 +1694,24 @@ export function wireFloor() {
       if (t) selectTable(t);
       return;
     }
+    if (hit("[data-order-toggle]")) {
+      orderOpen = !orderOpen;
+      renderOrder();
+      /** @type {HTMLElement | null} */ (
+        document.querySelector("#f-order [data-order-toggle]")
+      )?.focus({ preventScroll: true });
+      return;
+    }
+    const cat = hit("[data-order-cat]"),
+      more = hit("[data-order-add]"),
+      less = hit("[data-order-less]");
+    if (cat instanceof HTMLElement) {
+      orderCategory = cat.dataset.orderCat || "";
+      renderOrder();
+      return;
+    }
+    if (more instanceof HTMLElement) return changeOrder(more.dataset.orderAdd || "", 1);
+    if (less instanceof HTMLElement) return changeOrder(less.dataset.orderLess || "", -1);
     if (hit("[data-pay]")) return void payDeposit();
     if (hit("[data-copy]") && lastBooking) {
       const { item, data, time, date, party: guests } = lastBooking,

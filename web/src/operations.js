@@ -3,8 +3,9 @@ import { refreshFloor as fetchAvailability } from "./floor3d/view.js";
 import { adminDialog } from "./dialogs.js";
 import { byId, html, setHtml, required } from "./dom.js";
 import { switchBranch } from "./branch-switch.js";
-import { faDigits, isoDate, isoValue, latinDigits, setJalaliInput } from "./format.js";
+import { faDigits, formatToman, isoDate, isoValue, latinDigits, setJalaliInput } from "./format.js";
 import { applyManagerAccess, hasManagerPermission } from "./manager.js";
+import { orderList } from "./menu.js";
 import { store } from "./state.js";
 
 // Phase 2: live operations dashboard
@@ -63,6 +64,7 @@ export function renderOperations() {
     ? `رزرو بعدی: ${store.opsData.nextReservation.customerName}، ساعت ${faDigits(store.opsData.nextReservation.time)}`
     : "رزرو فعال دیگری باقی نمانده";
   renderOverstays();
+  renderPreorders();
   renderOperationalReservations();
   renderOpsMap();
   renderWaitlist();
@@ -113,6 +115,35 @@ export function renderOverstays() {
     box.appendChild(item);
   });
 }
+/** What the bar has to make: the day's pre-orders still to come or being served, by time. */
+export function renderPreorders() {
+  const box = byId("opsPreorders"),
+    orders = store.opsData?.preorders || [];
+  box.hidden = !orders.length;
+  setHtml(
+    box,
+    orders.length
+      ? html`<header>
+            <h3>پیش‌سفارش‌های این روز</h3>
+            <small>${faDigits(orders.length)} سفارش</small>
+          </header>
+          <div class="ops-order-cards">
+            ${orders.map(
+              (o) =>
+                html`<article class="${o.status}">
+                  <p>
+                    <time>${faDigits(o.time)}</time><b>${o.tables.join("، ") || "بدون میز"}</b
+                    ><span>${o.status === "arrived" ? "مهمان رسیده" : o.customerName}</span>
+                  </p>
+                  <ul>
+                    ${o.items.map((i) => html`<li><b>${faDigits(i.quantity)}×</b> ${i.name}</li>`)}
+                  </ul>
+                </article>`,
+            )}
+          </div>`
+      : "",
+  );
+}
 export function renderOperationalReservations() {
   const data = store.opsData;
   if (!data) return;
@@ -145,6 +176,7 @@ export function renderOperationalReservations() {
           <p>
             ${faDigits(r.partySize)} نفر · ${r.tables.join("، ") || "بدون میز"}
             <span class="source">${sourceLabel(r.source)}</span>
+            ${r.preorder && html`<span class="source">پیش‌سفارش ${formatToman(r.preorder.totalRials)}</span>`}
           </p>
         </div>
         <em class="ops-status ${r.status}">${opsStatusLabel(r.status)}</em>`,
@@ -371,6 +403,8 @@ export function openOpsReservation(reservation = null) {
       hourCycle: "h23",
     }).format(new Date());
   byId("opsPartySize").value = String(reservation?.partySize || 2);
+  byId("opsOrder").hidden = !reservation?.preorder;
+  setHtml(byId("opsOrder"), orderList(reservation?.preorder) || "");
   byId("opsCustomerNote").value = reservation?.notes || "";
   byId("opsInternalNote").value = reservation?.internalNotes || "";
   byId("opsFormError").textContent = "";

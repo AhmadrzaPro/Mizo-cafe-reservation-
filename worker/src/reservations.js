@@ -3,6 +3,7 @@ import { paymentMode } from "./gateway.js";
 import { reply } from "./http.js";
 import { queueReservationMessages } from "./notifications.js";
 import { consumeHoldStatement } from "./holds.js";
+import { preorderLines, preorderLinesOf, preorderSummary } from "./menu.js";
 import { limitValue } from "./rate-limit.js";
 import { onlineBookingPaused } from "./subscription.js";
 import { dayRules, defaultSettings } from "./settings.js";
@@ -116,6 +117,9 @@ export async function createReservation(env, branch, body, settings, operational
       { error: "insufficient_capacity", message: "ظرفیت میز برای تعداد مهمان‌ها کافی نیست." },
       400,
     );
+  // Drinks and food pre-ordered with the booking, priced from the menu as it is now.
+  const preorder = await preorderLines(db, branch, body.items, settings);
+  if ("error" in preorder) return preorder.error;
   const now = new Date().toISOString(),
     reservationId = randomId("reservation"),
     customerId = mobile ? `customer:${branch.cafe_id}:${mobile}` : null,
@@ -216,6 +220,22 @@ export async function createReservation(env, branch, body, settings, operational
           reservationInserted,
         ),
       );
+  for (const line of preorder.lines)
+    statements.push(
+      insert(
+        "INSERT INTO reservation_items (id,reservation_id,menu_item_id,name,price_rials,quantity,created_at) VALUES (?,?,?,?,?,?,?)",
+        [
+          randomId("item"),
+          reservationId,
+          line.menuItemId,
+          line.name,
+          line.priceRials,
+          line.quantity,
+          now,
+        ],
+        reservationInserted,
+      ),
+    );
   let results;
   try {
     results = await db.batch(statements);
@@ -262,6 +282,7 @@ export async function createReservation(env, branch, body, settings, operational
       trackingCode: code,
       status,
       reservation,
+      preorder: preorderSummary(preorder.lines),
       notifications,
       payment: {
         required: depositAmount > 0,
@@ -278,12 +299,14 @@ export async function createReservation(env, branch, body, settings, operational
 export async function lookupReservation(db, code, mobile) {
   const normalized = normalizeMobile(mobile);
   if (!normalized) return null;
-  return db
+  const row = await db
     .prepare(
       "SELECT r.id,r.branch_id,r.tracking_code,r.customer_name,r.mobile,r.party_size,r.reserved_at,r.duration_minutes,r.status,r.notes,r.deposit_amount_rials,r.payment_status,r.payment_due_at,r.paid_at,b.name AS branch_name,s.refund_policy,GROUP_CONCAT(t.name,'، ') AS table_names FROM reservations r JOIN branches b ON b.id=r.branch_id LEFT JOIN branch_settings s ON s.branch_id=b.id LEFT JOIN reservation_tables rt ON rt.reservation_id=r.id LEFT JOIN cafe_tables t ON t.id=rt.table_id WHERE r.tracking_code=? AND r.mobile=? GROUP BY r.id LIMIT 1",
     )
     .bind(code, normalized)
     .first();
+  if (!row) return null;
+  return { ...row, preorder_items: (await preorderLinesOf(db, [row.id])).get(row.id) || [] };
 }
 export function publicReservation(row) {
   return {
@@ -298,6 +321,7 @@ export function publicReservation(row) {
     branchName: row.branch_name,
     tables: row.table_names ? row.table_names.split("، ") : [],
     notes: row.notes,
+    preorder: preorderSummary(row.preorder_items || []),
     payment: {
       required: Number(row.deposit_amount_rials) > 0,
       amountRials: Number(row.deposit_amount_rials || 0),

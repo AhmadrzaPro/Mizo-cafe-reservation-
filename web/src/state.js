@@ -49,6 +49,7 @@ export const store = {
     depositPeakEnd: "22:00",
     paymentDeadlineMinutes: 15,
     refundPolicy: "تا ۲ ساعت قبل از زمان رزرو، بیعانه کامل بازگردانده می‌شود.",
+    preorderEnabled: true,
   },
   cafeSchedule: {
     hours: /** @type {import("./types").OpeningHours[]} */ ([]),
@@ -68,6 +69,10 @@ export const store = {
   subscriptionData: /** @type {import("./types").SubscriptionData | null} */ (null),
   reportsData: /** @type {import("./types").ReportsData | null} */ (null),
   loyaltyData: /** @type {import("./types").LoyaltyData | null} */ (null),
+  /** The branch's menu as customers see it; null until it is fetched or when it cannot be. */
+  menu: /** @type {import("./types").Menu | null} */ (null),
+  /** The menu being edited in the panel, every item included. */
+  menuDraft: /** @type {import("./types").MenuItem[]} */ ([]),
   opsData: /** @type {import("./types").OpsData | null} */ (null),
   opsRefreshTimer: /** @type {ReturnType<typeof setInterval> | null} */ (null),
 };

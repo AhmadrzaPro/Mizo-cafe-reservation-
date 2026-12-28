@@ -14,5 +14,6 @@ export const adminDialog = dialog("#adminDialog"),
   branchesDialog = dialog("#branchesDialog"),
   branchFormDialog = dialog("#branchFormDialog"),
   controlDialog = dialog("#controlDialog"),
-  scheduleDialog = dialog("#scheduleDialog");
+  scheduleDialog = dialog("#scheduleDialog"),
+  menuDialog = dialog("#menuDialog");
 export const paymentsCard = document.createElement("button");

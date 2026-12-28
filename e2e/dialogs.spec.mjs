@@ -58,3 +58,32 @@ test("slow loads never overwrite edits in the SMS, schedule, control and subscri
     "123456",
   );
 });
+
+test("the back button of each panel dialog closes it and returns to the one before", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const cafe = await createCafe(request);
+  await signInOwner(page, cafe);
+  await page.goto(cafe.url);
+  await page.getByRole("button", { name: "پنل مدیر کافه" }).first().click();
+  for (const [button, dialog] of [
+    ["#openReports", "#reportsDialog"],
+    ["#openLoyalty", "#loyaltyDialog"],
+    ["#openSms", "#smsDialog"],
+    ["#openSubscription", "#subscriptionDialog"],
+    ["#openStaff", "#staffDialog"],
+    ["#openBranches", "#branchesDialog"],
+    ["#openControlCenter", "#controlDialog"],
+    ["#openSchedule", "#scheduleDialog"],
+    ["#openPayments", "#paymentsDialog"],
+    ["#openMenuEditor", "#menuDialog"],
+  ]) {
+    await page.locator(button).click();
+    await expect(page.locator(dialog)).toBeVisible();
+    await page.locator(`${dialog} > .back-btn`).click();
+    await expect(page.locator(dialog)).toBeHidden();
+    await expect(page.locator("#adminDialog")).toBeVisible();
+  }
+});
