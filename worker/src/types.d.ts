@@ -2,6 +2,13 @@
 
 export interface Env {
   DB: D1Database;
+  /** Where the daily backups are kept; without it there are none. */
+  BACKUPS?: R2Bucket;
+  BACKUP_KEEP_DAYS?: string;
+  /** Who runs the platform, shown on the terms and privacy pages. */
+  OPERATOR_NAME?: string;
+  OPERATOR_ADDRESS?: string;
+  SUPPORT_EMAIL?: string;
   DEMO_MODE?: string;
   DEFAULT_CAFE_SLUG?: string;
   KAVENEGAR_API_KEY?: string;

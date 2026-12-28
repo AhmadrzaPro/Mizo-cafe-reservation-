@@ -13,11 +13,17 @@ database_name = "mizo"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "drizzle"
 
+# The daily backup of the database (docs/backups.md). Create it first:
+# `npx wrangler r2 bucket create cafiew-backups`.
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "cafiew-backups"
+
 # The platform's card, shown to café owners to pay their subscription card to card.
 [vars]
 SUBSCRIPTION_CARD_NUMBER = "6219861930664833"
 # SUBSCRIPTION_CARD_HOLDER = "نام صاحب کارت"
 
-# Sends due SMS reminders, expires unpaid holds and cleans up rate-limit windows.
+# Sends due SMS reminders, expires unpaid holds, cleans up rate-limit windows and makes the daily backup.
 [triggers]
 crons = ["*/5 * * * *"]

@@ -2,17 +2,20 @@
 // D1 (SQLite) with every migration, demo mode, and a fake ZarinPal. Test-only; never deployed.
 import { createServer } from "node:http";
 import worker from "../dist/server/index.js";
+import { bucket } from "../tests/helpers/r2.mjs";
 import { database } from "../tests/helpers/worker.mjs";
 
 const port = Number(process.env.E2E_PORT || 8790),
   DB = database(),
   env = {
     DB,
+    BACKUPS: bucket(),
     DEMO_MODE: "true",
     SAAS_ADMIN_AUTH: "oai-header",
     SUBSCRIPTION_CARD_NUMBER: "6219861930664833",
     SMS_PACK_PRICE_RIALS: "5000000",
     SUPPORT_PHONE: "021-91001234",
+    OPERATOR_NAME: "شرکت نمونه",
     PAYMENT_GATEWAY: "zarinpal",
     ZARINPAL_MERCHANT_ID: "00000000-0000-0000-0000-000000000000",
     ZARINPAL_SANDBOX: "true",

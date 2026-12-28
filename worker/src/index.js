@@ -1,4 +1,5 @@
 import { app } from "./api.js";
+import { dailyBackup } from "./backup.js";
 import { cleanupAuth } from "./auth/session.js";
 import { cleanupHolds } from "./holds.js";
 import { maintenanceOnRequest } from "./maintenance.js";
@@ -23,7 +24,6 @@ export default {
   },
   /** @param {ScheduledController} controller @param {Env} env @param {ExecutionContext} ctx */
   async scheduled(controller, env, ctx) {
-    void controller;
     ctx.waitUntil(
       Promise.all([
         processDueReminders(env),
@@ -34,5 +34,6 @@ export default {
         cleanupHolds(env.DB),
       ]),
     );
+    ctx.waitUntil(dailyBackup(env, controller?.scheduledTime));
   },
 };

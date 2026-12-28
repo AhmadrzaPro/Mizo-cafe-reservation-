@@ -2,6 +2,7 @@
 // docs/openapi.yaml; tests/openapi.test.mjs fails when the two disagree.
 import { Hono } from "hono";
 import { requestOtp, verifyOtp } from "./auth/otp.js";
+import { createBackup, downloadBackup, readBackups } from "./backup.js";
 import { logoutSaas, requestSaasOtp, saasOwnerMobile, verifySaasOtp } from "./auth/saas.js";
 import {
   canUseBranch,
@@ -310,6 +311,27 @@ app.all("/api/saas/cafes/:id/sms-credit", async (c) =>
     ? methodNotAllowed()
     : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
 );
+app.get("/api/saas/backups", async (c) =>
+  (await requireSaasAdmin(c.env, c.req.raw))
+    ? readBackups(c.env)
+    : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
+);
+app.post("/api/saas/backups", async (c) =>
+  (await requireSaasAdmin(c.env, c.req.raw))
+    ? createBackup(c.env)
+    : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
+);
+app.get("/api/saas/backups/:name", async (c) =>
+  (await requireSaasAdmin(c.env, c.req.raw))
+    ? downloadBackup(c.env, c.req.param("name"))
+    : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
+);
+for (const path of ["/api/saas/backups", "/api/saas/backups/:name"])
+  app.all(path, async (c) =>
+    (await requireSaasAdmin(c.env, c.req.raw))
+      ? methodNotAllowed()
+      : forbidden("دسترسی مدیر SaaS برای این حساب فعال نیست."),
+  );
 app.all("/api/saas/overview", async (c) =>
   (await requireSaasAdmin(c.env, c.req.raw))
     ? methodNotAllowed()

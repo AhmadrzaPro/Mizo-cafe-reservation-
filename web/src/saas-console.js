@@ -26,7 +26,7 @@ const errorBox = () => required("#saasError");
 /**
  * Sends a request to the console API and returns its JSON, or throws with the server's message.
  * @param {string} path @param {RequestInit | undefined} init @param {string} failure
- * @returns {Promise<SaasOverview>}
+ * @returns {Promise<any>}
  */
 async function api(path, init, failure) {
   const response = await fetch(path, init),
@@ -299,7 +299,92 @@ function addSms(
   });
 }
 
+/** @typedef {import("./types").SaasBackups} SaasBackups */
+/** @param {number} bytes */
+const fileSize = (bytes) =>
+  bytes < 1e6
+    ? `${faCount(Math.max(1, Math.round(bytes / 1000)))} کیلوبایت`
+    : `${(bytes / 1e6).toLocaleString("fa-IR", { maximumFractionDigits: 1 })} مگابایت`;
+/** @param {string} instant */
+const when = (instant) => `${formatPersianDate(instant)} ساعت ${formatTehranTime(instant)}`;
+
+/** @param {SaasBackups} data */
+function renderBackups(data) {
+  const [latest] = data.backups,
+    state = required("#saasBackupState");
+  state.textContent = !data.configured
+    ? "پشتیبان‌گیری خودکار خاموش است"
+    : latest
+      ? `آخرین پشتیبان: ${when(latest.createdAt)}`
+      : "هنوز پشتیبانی گرفته نشده";
+  state.classList.toggle("saas-alert", !data.configured || data.late);
+  required("#saasBackupNote").textContent = !data.configured
+    ? "تا فضای نگهداری (BACKUPS) روی سرور تنظیم نشود، هیچ پشتیبانی خودکار گرفته نمی‌شود. تا آن موقع مرتب «دانلود کل داده‌ها» را بزنید."
+    : data.late
+      ? "بیش از یک روز از آخرین پشتیبان گذشته است. یک بار دستی پشتیبان بگیرید و گزارش خطای سرور را ببینید."
+      : `هر روز بعد از ساعت ۴ صبح گرفته می‌شود و ${faDigits(data.keepDays)} روز می‌ماند؛ اولین پشتیبان هر ماه شش ماه. ${faDigits(data.total)} نسخه موجود است.`;
+  required("#saasBackupCreate").hidden = !data.configured;
+  const list = required("#saasBackupList");
+  setHtml(
+    list,
+    html`${data.backups.map(
+      (backup) =>
+        html`<article class="saas-online-row">
+          <div>
+            <h3>${when(backup.createdAt)}</h3>
+            <p>
+              ${backup.name.length > 10 ? "دستی" : "خودکار"} · ${fileSize(backup.size)} ·
+              ${faCount(backup.rows)} ردیف
+            </p>
+          </div>
+          <button type="button" data-backup="${backup.name}">دانلود</button>
+        </article>`,
+    )}`,
+  );
+  for (const button of list.querySelectorAll("button"))
+    button.addEventListener("click", () => download(button.dataset.backup || "", button));
+}
+async function refreshBackups() {
+  // Its own failure must not hide the cafés, which are already on screen.
+  try {
+    renderBackups(await api("/api/saas/backups", undefined, "فهرست پشتیبان‌ها دریافت نشد."));
+  } catch (error) {
+    required("#saasBackupNote").textContent = error instanceof Error ? error.message : "";
+  }
+}
+/** Saves a backup on this device. @param {string} name @param {HTMLButtonElement} button */
+const download = (name, button) =>
+  run([button], async () => {
+    const response = await fetch(`/api/saas/backups/${name}`);
+    if (!response.ok) throw new Error("دانلود پشتیبان انجام نشد.");
+    const url = URL.createObjectURL(await response.blob()),
+      anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download =
+      /filename="([^"]+)"/.exec(response.headers.get("content-disposition") || "")?.[1] ||
+      "cafiew.sql.gz";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  });
+{
+  const create = /** @type {HTMLButtonElement} */ (required("#saasBackupCreate")),
+    now = /** @type {HTMLButtonElement} */ (required("#saasBackupNow"));
+  create.addEventListener("click", () =>
+    run([create], async () =>
+      renderBackups(
+        await api(
+          "/api/saas/backups",
+          { method: "POST" },
+          "پشتیبان‌گیری انجام نشد؛ دوباره تلاش کنید.",
+        ),
+      ),
+    ),
+  );
+  now.addEventListener("click", () => download("now", now));
+}
+
 async function refresh() {
+  refreshBackups();
   const button = /** @type {HTMLButtonElement} */ (required("#refreshSaas"));
   await run([button], async () => {
     try {

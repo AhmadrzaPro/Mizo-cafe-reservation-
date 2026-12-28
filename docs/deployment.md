@@ -16,6 +16,12 @@ Put the printed id in `database_id` in `wrangler.toml`, then apply the migration
 npx wrangler d1 migrations apply mizo --remote
 ```
 
+Create the bucket for the daily backups ([backups.md](backups.md)); the deploy needs it to exist:
+
+```bash
+npx wrangler r2 bucket create cafiew-backups
+```
+
 ```bash
 npx wrangler deploy
 ```
@@ -40,11 +46,13 @@ Sites has no cron. The Worker instead runs the scheduled work in the background 
 
 - Configure Kavenegar, and leave `DEMO_MODE` unset.
 - Make one ZarinPal sandbox payment end to end (see [payments.md](payments.md#before-going-live)).
+- Set `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_PHONE` and `SUPPORT_EMAIL`: the terms (`/terms`) and privacy (`/privacy`) pages show them. Have a lawyer read both texts (`web/legal/`).
+- Check in the console that a backup was made, and try one restore ([backups.md](backups.md)).
 - Give customers each branch's booking link, `/<café>/<branch>`, copied from the branches panel after the owner names them. There is no global default café unless `DEFAULT_CAFE_SLUG` is set.
 
 ## Upgrading an existing database
 
-Back up the database first. Apply every migration in `drizzle/` in order, before serving the new Worker, and never run an older Worker against a newer database. [CHANGELOG.md](../CHANGELOG.md) lists what each release's migrations do.
+Back up the database first (console, «گرفتن پشتیبان همین حالا», or see [backups.md](backups.md)). Apply every migration in `drizzle/` in order, before serving the new Worker, and never run an older Worker against a newer database. [CHANGELOG.md](../CHANGELOG.md) lists what each release's migrations do.
 
 Migrations with effects beyond adding tables:
 

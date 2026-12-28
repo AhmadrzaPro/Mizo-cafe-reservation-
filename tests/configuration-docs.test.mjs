@@ -22,7 +22,8 @@ test("every variable the Worker reads is in docs/configuration.md and .env.examp
     example = read(".env.example");
   for (const name of used) {
     assert.ok(docs.includes(`\`${name}\``), `${name} is not in docs/configuration.md`);
-    if (name !== "DB")
+    // Bindings to a database and a bucket, set in wrangler.toml.
+    if (!["DB", "BACKUPS"].includes(name))
       assert.match(example, new RegExp(`^#? ?${name}=`, "m"), `${name} is not in .env.example`);
   }
 });

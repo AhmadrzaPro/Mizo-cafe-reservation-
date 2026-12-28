@@ -6,6 +6,8 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Upgrade
 
+- Create the backup bucket before deploying: `npx wrangler r2 bucket create cafiew-backups` ([docs/backups.md](docs/backups.md)). `wrangler.toml` now binds it as `BACKUPS`, and the deploy needs it to exist. No migration.
+- Set `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` and `SUPPORT_PHONE` for the new `/terms` and `/privacy` pages.
 - Apply migrations `0015` to `0022` together with the new Worker, and do not run the old Worker against the migrated database: it would misread session and sign-in code expiry. See [docs/deployment.md](docs/deployment.md#upgrading-an-existing-database).
   - `0015_payment_attempts.sql` and `0016_subscription_payments.sql` add tables.
   - `0017_required_subscription.sql` gives cafés without a subscription, or with it off, a 14-day trial.
@@ -37,6 +39,8 @@ Notable changes, newest first. Each entry lists what a deploy needs under **Upgr
 
 ### Added
 
+- A daily backup of the whole database to R2, kept 30 days (the first of each month for six months). The console lists them, warns when one is late, and can make or download one ([docs/backups.md](docs/backups.md)).
+- Terms (`/terms`) and privacy (`/privacy`) pages, linked from the sales page, café setup, the visitor's introduction and the booking form. `terms` and `privacy` can no longer be a café's link name.
 - **A deposit from guests who do not come.** With «بیعانه از مشتری بدقول» in the deposit settings, a guest who missed two bookings in a row at the café must pay the deposit to book online, even where nobody else does; one visit clears it. The dashboard shows how many bookings a guest missed. Off by default.
 - **Booking QR code and banners.** «QR و بنر رزرو» in the panel draws, for the branch on screen, an A4 poster to print, an Instagram story and a plain QR code, light or dark, with the café's own 3D front at dusk and a headline the owner can change; to download or, on a phone, share. The code holds the internal address, so it keeps working after the link name is changed.
 - **A survey after the visit.** Where a branch turns it on («نظر مشتری‌ها» in the panel), a completed booking is followed by one SMS with a link to rate the visit from 1 to 5 stars and comment: half an hour later, never at night, at most once a month per guest, and counted in the SMS quota. Guests can also rate from tracking. Managers see the average, the count of each rating and every answer, with low ones marked and a link to call the guest, and tick the comments the booking page shows by first name. The average there counts every rating.

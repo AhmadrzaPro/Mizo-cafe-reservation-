@@ -1,4 +1,5 @@
 import { assets, page, pageHash, saasPage } from "./site-content.js";
+import { legalPage } from "./legal.js";
 import { bookingLink } from "./links.js";
 import { saasOwnerMobile } from "./auth/saas.js";
 import { requireSaasAdmin } from "./saas-admin.js";
@@ -62,6 +63,15 @@ export async function serveStatic(request, env, url) {
       },
     });
   }
+  const legal = legalPage(url.pathname, env);
+  if (legal)
+    return new Response(legal, {
+      headers: {
+        ...securityHeaders,
+        "cache-control": "no-cache",
+        "content-type": "text/html; charset=utf-8",
+      },
+    });
   // A visit survey's link, /r/<token>: the app's page reads the token itself.
   const survey = /^\/r\/[a-z0-9]{1,64}\/?$/.test(url.pathname),
     bookingPath = bookingLink(url.pathname);

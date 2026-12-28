@@ -365,6 +365,16 @@ export interface CafeProfile {
   branches: CafeBranch[];
 }
 
+/** The console's backups of the database, newest first. */
+export interface SaasBackups {
+  configured: boolean;
+  keepDays: number;
+  /** The last backup is missing or over a day old. */
+  late: boolean;
+  total: number;
+  /** `name` is the Tehran date, with the time when made by hand. */
+  backups: { name: string; size: number; rows: number; createdAt: string }[];
+}
 /** GET /api/saas/overview: every café, the platform's figures and transfers awaiting review. */
 export interface SaasOverview {
   unitPriceRials: number;

@@ -59,6 +59,25 @@ The platform owner's console is at `/saas-admin`. It signs in one of two ways:
 
 With neither set, `/saas-admin` answers `403` and the console API is closed.
 
+## Backups
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BACKUPS` | none | The R2 bucket binding the daily backups go to. See [backups.md](backups.md) |
+| `BACKUP_KEEP_DAYS` | `30` | Days a daily backup is kept (1 to 365). The first of each month stays about six months |
+
+## Terms and privacy pages
+
+`/terms` and `/privacy` show these where set; an unset one is left out.
+
+| Variable | Meaning |
+| --- | --- |
+| `OPERATOR_NAME` | The person or company that runs the platform |
+| `OPERATOR_ADDRESS` | Its postal address |
+| `SUPPORT_EMAIL` | Support email |
+
+`SUPPORT_PHONE`, also on the sales page, is shown as the phone number.
+
 ## Abuse protection
 
 Each limit is counted in the `rate_limits` table with one atomic upsert per check, so concurrent requests cannot both take the last slot. A blocked request returns `429` with `error: "rate_limited"`. A missing or invalid value uses the default.
